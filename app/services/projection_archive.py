@@ -695,8 +695,10 @@ def _with_priced_other_lines(connection: Any, rows: Sequence[Any]) -> tuple[Any,
     game, with a price from the same provider, for the same player, game and
     market at a different line, the provider posted the unpriced line beside a
     priced one (crf04/statsplus#495).  Two statements: the unpriced rows'
-    snapshots, then every observation of each market there that was ever
-    mapped to one of their players.
+    snapshots, then every observation in them, each read once; the markets
+    there that were ever mapped to one of their players are picked out here.
+    A market self-join in SQL was planned as one probe of the whole poll per
+    market (146k buffer hits for one game's pool in production).
     """
 
     def unpriced(row: Any) -> bool:
@@ -715,19 +717,8 @@ def _with_priced_other_lines(connection: Any, rows: Sequence[Any]) -> tuple[Any,
             )
         )
     }
-    in_snapshots = observation.c.snapshot_id.in_(sorted(set(snapshots.values())))
-    touched = (
-        select(observation.c.snapshot_id, observation.c.source_ordinal)
-        .where(
-            in_snapshots,
-            observation.c.canonical_player_id.in_(
-                sorted({int(row["canonical_player_id"]) for row in candidates})
-            ),
-        )
-        .subquery()
-    )
-    newest: dict[tuple[str, int], Any] = {}
-    for found in connection.execute(
+    players = {int(row["canonical_player_id"]) for row in candidates}
+    in_poll = connection.execute(
         select(
             observation.c.snapshot_id,
             observation.c.source_ordinal,
@@ -744,12 +735,18 @@ def _with_priced_other_lines(connection: Any, rows: Sequence[Any]) -> tuple[Any,
             generation.c.generation_id,
         )
         .select_from(observation.join(generation, generation.c.generation_id == observation.c.generation_id))
-        .where(
-            in_snapshots,
-            tuple_(observation.c.snapshot_id, observation.c.source_ordinal).in_(select(touched)),
-        )
-    ):
+        .where(observation.c.snapshot_id.in_(sorted(set(snapshots.values()))))
+    ).all()
+    touched = {
+        (str(found.snapshot_id), int(found.source_ordinal))
+        for found in in_poll
+        if found.canonical_player_id is not None and int(found.canonical_player_id) in players
+    }
+    newest: dict[tuple[str, int], Any] = {}
+    for found in in_poll:
         market = (str(found.snapshot_id), int(found.source_ordinal))
+        if market not in touched:
+            continue
         current = newest.get(market)
         order = (assume_utc(found.created_at), str(found.generation_id))
         if current is None or order > (assume_utc(current.created_at), str(current.generation_id)):

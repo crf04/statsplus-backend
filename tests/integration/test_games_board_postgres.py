@@ -10,12 +10,19 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.dialects import postgresql
 
 from app.migrations import run_migrations
-from app.providers.dfs import NBAMarketQuery
+from app.providers.dfs import MarketVariant, NBAMarketQuery
 from app.providers.odds_api import BOOK_ALLOWLIST
 from app.providers.registry import dfs_provider_names
 from app.services.line_moves import book_histories
-from app.services.projection_archive import LatestProjectionPlayerPoolReader, ProjectionArchiveReadScope
+from app.services.projection_archive import (
+    LatestProjectionPlayerPoolReader,
+    ProjectionArchive,
+    ProjectionArchiveReadScope,
+    _with_priced_other_lines,
+)
+from app.services.statistic_catalog import StatisticCatalog
 from tests.routes.test_games_board import (
+    BOS,
     CURRY,
     CURRY_PTS,
     HAUSER,
@@ -23,11 +30,14 @@ from tests.routes.test_games_board import (
     LATER_PTS,
     LEBRON_PTS,
     NOW,
+    QUERY,
     SEASON,
     SOURCES,
     TATUM,
     _games,
     _get,
+    _market,
+    _snapshot,
     seed_board,
     test_a_book_is_judged_on_its_quotes_for_games_not_yet_started,
     test_a_started_games_closing_set_labels_its_unpriced_lines,
@@ -244,6 +254,85 @@ def test_unpriced_lines_are_labelled_from_their_poll_on_postgres(board, client):
     """The same-poll priced-line lookup (crf04/statsplus#495) on the live, closing and replay reads."""
 
     test_each_unpriced_line_is_labelled_line_only_alternate_or_unpriced(board, client)
+
+
+@pytest.mark.parametrize("nested_loops", [False, True])
+def test_the_same_poll_priced_line_lookup_reads_each_poll_row_once(dependencies, nested_loops):
+    """Forty unpriced points lines, each beside a priced alternate in the same poll: every one is
+    labelled, and the lookup reads each of the poll's 80 observations once, however the planner
+    joins.  Production planned the old market self-join as one probe of the whole poll per market
+    (922 probes of 1,676 rows each, 146k buffer hits, for one game on 2026-11-28)."""
+
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL is not set; skipping Postgres integration tests")
+    engine = create_engine(url, pool_size=4)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    run_migrations(engine)
+    catalog = StatisticCatalog.load_default()
+    players = [(1_700_000 + n, f"Player {n}", BOS, LATER) for n in range(40)]
+    markets = [
+        market
+        for player in players
+        for market in (
+            _market(catalog, "novig", player, "points", "9.5", (-110, None)),
+            _market(
+                catalog, "novig", player, "points", "27.5", (-115, -105), variant=MarketVariant.ALTERNATE
+            ),
+        )
+    ]
+    ProjectionArchive(engine, catalog).ingest_complete_snapshot(
+        _snapshot("novig", markets, NOW), query=QUERY, accepted_at=NOW
+    )
+    statements = []
+
+    class Capturing:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def execute(self, statement):
+            statements.append(statement)
+            return self.connection.execute(statement)
+
+    with engine.connect() as connection:
+        connection.execute(text("ANALYZE"))
+        if nested_loops:
+            # The plan production chose: a nested loop with an index probe per outer row.
+            for setting in ("hashjoin", "mergejoin", "material", "seqscan"):
+                connection.execute(text(f"SET enable_{setting} = off"))
+        rows = connection.execute(text("SELECT * FROM latest_player_projections")).mappings().all()
+        labelled = _with_priced_other_lines(Capturing(connection), rows)
+        plans = []
+        for statement in statements:
+            compiled = statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+            plans.append(
+                connection.execute(text(f"EXPLAIN (ANALYZE, FORMAT JSON) {compiled}")).scalar_one()[0]
+            )
+    engine.dispose()
+
+    def scans(node):
+        yield node
+        for child in node.get("Plans", ()):
+            yield from scans(child)
+
+    assert {row["canonical_player_id"]: row.get("priced_other_line") for row in labelled} == {
+        player[0]: True for player in players
+    }
+    # The first statement finds the unpriced rows' poll by observation id; the second reads the poll.
+    poll_read = plans[-1]["Plan"]
+    visited = sum(
+        (
+            node["Actual Rows"]
+            + node.get("Rows Removed by Filter", 0)
+            + node.get("Rows Removed by Index Recheck", 0)
+        )
+        * node["Actual Loops"]
+        for node in scans(poll_read)
+        if node.get("Relation Name") == "projection_observations"
+    )
+    assert (len(statements), visited) == (2, 80)
 
 
 def test_a_closing_set_labels_its_unpriced_lines_on_postgres(board, client):
