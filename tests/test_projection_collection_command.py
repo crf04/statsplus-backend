@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import textwrap
+import time
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -117,6 +119,16 @@ def test_a_beat_refuses_its_configuration_before_any_provider_work(monkeypatch, 
     assert projection_collection_service.run_beat() == 2
 
 
+def _patch_sleep(monkeypatch, sleep):
+    """Replace the service's sleep only; subprocess's own timed wait keeps the real one."""
+
+    monkeypatch.setattr(
+        projection_collection_service,
+        "time",
+        SimpleNamespace(sleep=sleep, monotonic=time.monotonic),
+    )
+
+
 def _beat_script(tmp_path, exit_codes):
     """A stand-in beat that records its process id and exits with the next code."""
 
@@ -146,7 +158,7 @@ def test_the_service_runs_every_beat_in_its_own_process_and_keeps_going_after_a_
         if len(sleeps) == 3:
             raise ThreeBeatsComplete
 
-    monkeypatch.setattr(projection_collection_service.time, "sleep", sleep)
+    _patch_sleep(monkeypatch, sleep)
 
     with pytest.raises(ThreeBeatsComplete):
         projection_collection_service.run(command)
@@ -168,12 +180,130 @@ def test_the_service_stops_when_a_beat_refuses_its_configuration(monkeypatch, tm
         if len(sleeps) > 2:
             raise AssertionError("the service kept looping after a refused configuration")
 
-    monkeypatch.setattr(projection_collection_service.time, "sleep", sleep)
+    _patch_sleep(monkeypatch, sleep)
 
     assert projection_collection_service.run(command) == 2
 
     assert len(log.read_text().split()) == 2
     assert sleeps == [300]
+
+
+def test_the_service_kills_a_beat_that_hangs_and_carries_on(monkeypatch, tmp_path, capsys):
+    log = tmp_path / "beats.log"
+    script = tmp_path / "beat.py"
+    script.write_text(
+        "import os, sys, time\n"
+        f"log = {str(log)!r}\n"
+        "count = len(open(log).read().split()) if os.path.exists(log) else 0\n"
+        "open(log, 'a').write(f'{os.getpid()}\\n')\n"
+        "if count == 0:\n"
+        "    time.sleep(60)\n"
+    )
+    sleeps = []
+
+    class TwoBeatsComplete(Exception):
+        pass
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise TwoBeatsComplete
+
+    _patch_sleep(monkeypatch, sleep)
+    started = time.monotonic()
+
+    with pytest.raises(TwoBeatsComplete):
+        projection_collection_service.run([sys.executable, str(script)], timeout_seconds=1)
+
+    assert time.monotonic() - started < 30
+    hung_pid, next_pid = (int(pid) for pid in log.read_text().split())
+    with pytest.raises(ProcessLookupError):
+        os.kill(hung_pid, 0)
+    assert next_pid != hung_pid
+    assert 298 <= sleeps[0] < 300
+    assert sleeps[1] == 300
+    assert capsys.readouterr().out == "projection collector beat killed after 1 s\n"
+
+
+def _run_beat_entry(coordinator_run: str) -> subprocess.CompletedProcess[str]:
+    """Run ``projection_collection_service.py --beat`` as ``__main__`` with a stand-in coordinator."""
+
+    script = REPOSITORY_ROOT / "scripts" / "projection_collection_service.py"
+    program = textwrap.dedent(
+        f"""
+        import runpy, sys, threading
+        from types import SimpleNamespace
+        sys.path.insert(0, {str(REPOSITORY_ROOT)!r})
+        from app.config.settings import ProjectionCollectionSettings
+        from scripts import collect_projections
+
+        settings = SimpleNamespace(
+            nba=SimpleNamespace(current_season="2025-26"),
+            projection_collection=ProjectionCollectionSettings(),
+        )
+
+        class Coordinator:
+            def run(self):
+        {textwrap.indent(textwrap.dedent(coordinator_run), " " * 16)}
+
+        collect_projections.load_settings = lambda **_kwargs: settings
+        collect_projections.build_dependencies = lambda _settings: SimpleNamespace(
+            projection_collection_coordinator=Coordinator()
+        )
+        sys.argv = [{str(script)!r}, "--beat"]
+        runpy.run_path({str(script)!r}, run_name="__main__")
+        print("the beat entry returned instead of exiting")
+        """
+    )
+    environment = {key: value for key, value in os.environ.items() if key != "SENTRY_DSN"}
+    environment["DATABASE_URL"] = "postgresql://collector.example/statsplus"
+    return subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=REPOSITORY_ROOT,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_the_beat_entry_runs_exactly_one_beat_and_exits_zero():
+    completed = _run_beat_entry(
+        """
+        return SimpleNamespace(status="complete", reason="collected")
+        """
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout == "complete: collected\n"
+
+
+def test_a_beat_exits_with_its_code_while_a_provider_worker_thread_is_still_blocked():
+    started = time.monotonic()
+
+    completed = _run_beat_entry(
+        """
+        threading.Thread(target=threading.Event().wait, name="stuck-provider").start()
+        return SimpleNamespace(status="partial", reason="provider_collection_failed")
+        """
+    )
+
+    assert time.monotonic() - started < 30
+    assert completed.returncode == 1, completed.stderr
+    assert completed.stdout == "partial: provider_collection_failed\n"
+
+
+def test_a_beat_that_raises_exits_one_with_its_traceback():
+    completed = _run_beat_entry(
+        """
+        raise ValueError("board exploded")
+        """
+    )
+
+    assert completed.returncode == 1
+    assert completed.stdout == ""
+    assert "ValueError: board exploded" in completed.stderr
 
 
 def test_the_railway_service_refuses_a_missing_database_and_exits_without_looping(tmp_path):

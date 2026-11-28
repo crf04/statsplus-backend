@@ -690,7 +690,13 @@ imports only the standard library and starts one child process per five-minute
 wake (the same script with `--beat`); the child builds settings, Redis/cache
 clients and provider executors, runs the coordinator once and exits, so the
 few hundred megabytes a beat allocates are returned to the system instead of
-being retained by a long-lived allocator (it held about 1.8 GB). The service
+being retained by a long-lived allocator (it held about 1.8 GB). A beat ends
+with `os._exit` after flushing its output and Sentry, so a provider worker
+thread still blocked after the board deadline cannot keep the child alive; the
+service also kills a child that runs past `BEAT_TIMEOUT_SECONDS` (240 s, start-up
+plus the 180-second lease with a minute to spare; raise it with
+`PROJECTION_COLLECTION_LEASE_SECONDS`), logs it and starts the next beat when
+that beat's five minutes are up. The service
 sleeps the beat after each child exits, so the cadence check is unchanged, and
 it stops with exit code 2 when a beat refuses its configuration (no
 `DATABASE_URL`, the demo database, or an interval that would let lines lapse).
