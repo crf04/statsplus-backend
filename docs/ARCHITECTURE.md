@@ -685,9 +685,16 @@ number of newly inserted rows.
 
 Provider polling is coordinated by `ProjectionCollectionCoordinator`, which is
 constructed once in application dependencies for the dedicated collector
-process. The long-lived Railway loop builds settings, Redis/cache clients, and
-provider executors once, then invokes that same coordinator on each five-minute
-wake; the one-shot command builds one dependency graph for its single attempt.
+process. The long-lived Railway service (`scripts/projection_collection_service.py`)
+imports only the standard library and starts one child process per five-minute
+wake (the same script with `--beat`); the child builds settings, Redis/cache
+clients and provider executors, runs the coordinator once and exits, so the
+few hundred megabytes a beat allocates are returned to the system instead of
+being retained by a long-lived allocator (it held about 1.8 GB). The service
+sleeps the beat after each child exits, so the cadence check is unchanged, and
+it stops with exit code 2 when a beat refuses its configuration (no
+`DATABASE_URL`, the demo database, or an interval that would let lines lapse).
+The one-shot command builds one dependency graph for its single attempt.
 It reads the canonical Event Catalog before taking the collector lease, so
 offseason/no-due runs do not call a provider. The default board-wide
 policy is every 30 minutes beginning 24 hours before the earliest non-postponed,
