@@ -15,8 +15,13 @@ from app.dependencies import build_dependencies
 from app.utils.db import is_demo_database_url
 
 
-def run_once(coordinator) -> int:
-    """Run one attempt through an already-constructed coordinator."""
+def run_once(coordinator, *, busy_exit_code: int = 0) -> int:
+    """Run one attempt through an already-constructed coordinator.
+
+    A ``busy`` attempt (another worker holds the collector lease, or this one
+    lost it) exits ``busy_exit_code``; the long-running service uses a distinct
+    code to retry sooner than a full beat.
+    """
 
     if coordinator is None:
         print("no_work: projection collection is unavailable")
@@ -25,7 +30,9 @@ def run_once(coordinator) -> int:
     print(f"{result.status}: {result.reason}")
     if result.reason == "provider_collection_failed":
         return 1
-    return 0 if result.status in {"complete", "partial", "no_work", "busy"} else 1
+    if result.status == "busy":
+        return busy_exit_code
+    return 0 if result.status in {"complete", "partial", "no_work"} else 1
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -33,10 +33,11 @@ State that must not cross `fork` is owned per worker:
 | Sentry client | `post_fork` calls `init_sentry()` when `SENTRY_DSN` is set, so each worker owns its client and its transport thread; the single-threaded master never starts the SDK. |
 | `ThreadPoolExecutor`s (refresh jobs, DFS snapshot cache, per-call provider pools) | No action: executors start threads only on `submit`, which the master never reaches. |
 
-`run.py`, the test app factory, scripts, and the `projection-collector`
-process never set the deferral variable and keep starting the dispatcher when
-the service is constructed; `post_fork` removes it from each worker's
-environment so processes a worker starts do the same.
+`run.py`, the test app factory and scripts never set the deferral variable and
+keep starting the dispatcher when the service is constructed; `post_fork`
+removes it from each worker's environment so processes a worker starts do the
+same. The `projection-collector` beat is the exception: it sets the variable and
+never starts the dispatcher, because it leaves with `os._exit`.
 
 Trade-off: an import-time or app-factory failure now stops the master, and so
 the deploy, rather than failing one worker at a time; and code or settings
@@ -685,9 +686,28 @@ number of newly inserted rows.
 
 Provider polling is coordinated by `ProjectionCollectionCoordinator`, which is
 constructed once in application dependencies for the dedicated collector
-process. The long-lived Railway loop builds settings, Redis/cache clients, and
-provider executors once, then invokes that same coordinator on each five-minute
-wake; the one-shot command builds one dependency graph for its single attempt.
+process. The long-lived Railway service (`scripts/projection_collection_service.py`)
+imports only the standard library and starts one child process per five-minute
+wake (the same script with `--beat`); the child builds settings, Redis/cache
+clients and provider executors, runs the coordinator once and exits, so the
+few hundred megabytes a beat allocates are returned to the system instead of
+being retained by a long-lived allocator (it held about 1.8 GB). A beat ends
+with `os._exit` after flushing its output and Sentry, so a provider worker
+thread still blocked after the board deadline cannot keep the child alive; the
+service also kills a child that runs past `BEAT_TIMEOUT_SECONDS` (240 s, start-up
+plus the 180-second lease with a minute to spare; raise it with
+`PROJECTION_COLLECTION_LEASE_SECONDS`), logs it and starts the next beat when
+that beat's five minutes are up. A killed beat may have renewed the collector
+lease just before it was killed, so a beat that finds the lease busy exits 3
+and the service retries every 30 seconds, at most eight times in a row, before
+falling back to the five-minute beat; the next poll still lands inside the
+15-minute live window. A beat sets `STATSPLUS_DEFER_DATA_REFRESH_DISPATCHER=1`
+before building dependencies, so it never claims a queued data-refresh job that
+its forced exit would abandon; web workers own those jobs. The service
+sleeps the beat after each child exits, so the cadence check is unchanged, and
+it stops with exit code 2 when a beat refuses its configuration (no
+`DATABASE_URL`, the demo database, or an interval that would let lines lapse).
+The one-shot command builds one dependency graph for its single attempt.
 It reads the canonical Event Catalog before taking the collector lease, so
 offseason/no-due runs do not call a provider. The default board-wide
 policy is every 30 minutes beginning 24 hours before the earliest non-postponed,
