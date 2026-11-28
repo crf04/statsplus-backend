@@ -1249,9 +1249,9 @@ def test_the_slate_is_read_in_the_same_statements_whatever_its_game_count(board,
         # One closing-set lookup for every DFS provider, never per game.
         "projection_closing_sets": 1,
         "projection_closing_memberships": 1,
-        # The polls behind PrizePicks' unpriced lines, then their markets: two statements, the
-        # second with a subquery.
-        "projection_observations": 3,
+        # The polls behind PrizePicks' unpriced lines, then every observation in them, each read
+        # once: two statements, no self-join.
+        "projection_observations": 2,
         "injury_snapshots": 1,
         "sportsbook_prop_latest": 1,
         # Every player only a book quotes is named in one statement.
