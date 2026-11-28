@@ -1114,7 +1114,7 @@ def test_builder_defers_dispatch_when_the_server_requests_it(monkeypatch):
 
     monkeypatch.setattr(job_service_module, "DataRefreshJobService", fake_service)
     monkeypatch.setattr(job_service_module, "build_default_refresh_handlers", lambda *a, **k: {})
-    settings = SimpleNamespace(environment="production")
+    settings = SimpleNamespace(environment="production", data_refresh_poller_enabled=True)
 
     monkeypatch.delenv(job_service_module.DEFER_DISPATCHER_ENV, raising=False)
     job_service_module.build_data_refresh_job_service(None, settings, player_service=None)
@@ -1123,3 +1123,25 @@ def test_builder_defers_dispatch_when_the_server_requests_it(monkeypatch):
     monkeypatch.setenv(job_service_module.DEFER_DISPATCHER_ENV, "1")
     job_service_module.build_data_refresh_job_service(None, settings, player_service=None)
     assert captured["defer_start"] is True
+
+
+def test_the_poller_setting_turns_off_only_the_recovery_poller(monkeypatch):
+    import app.services.job_service as job_service_module
+    from app.config.settings import load_settings
+
+    captured = {}
+
+    def fake_service(*args, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(job_service_module, "DataRefreshJobService", fake_service)
+    monkeypatch.setattr(job_service_module, "build_default_refresh_handlers", lambda *a, **k: {})
+
+    default = load_settings(environ={"FLASK_ENV": "development"})
+    job_service_module.build_data_refresh_job_service(None, default, player_service=None)
+    assert (captured["start_poller"], captured["dispatch_on_startup"]) == (True, True)
+
+    off = load_settings(environ={"FLASK_ENV": "development", "DATA_REFRESH_POLLER_ENABLED": "false"})
+    job_service_module.build_data_refresh_job_service(None, off, player_service=None)
+    assert (captured["start_poller"], captured["dispatch_on_startup"]) == (False, True)

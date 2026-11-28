@@ -710,6 +710,11 @@ class RuntimeSettings(BaseModel):
     # catalog state.  Operators may lengthen/shorten the read-age window
     # without changing the provider timeout or a worker schedule.
     catalog: CatalogSettings = Field(default_factory=CatalogSettings)
+    # Off lets an idle web service sleep on Railway (staging): the poller's
+    # 15-second database query counts as activity.  Queued work still
+    # dispatches on request and at worker start; only stale-lease recovery
+    # waits for the next worker start.
+    data_refresh_poller_enabled: bool = True
     port: int = Field(default=5000, ge=1, le=65535)
     debug: bool = True
     log_level: str = "INFO"
@@ -1038,6 +1043,7 @@ def _build_settings(
                     "MATCHUP_SELECTION_ARCHETYPE_MIN_GAMES", 5
                 ),
             ),
+            data_refresh_poller_enabled=reader.boolean("DATA_REFRESH_POLLER_ENABLED", True),
             port=reader.integer("PORT", 5000),
             debug=reader.boolean("FLASK_DEBUG", True),
             log_level=reader.text("LOG_LEVEL", "INFO") or "INFO",

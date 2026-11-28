@@ -239,7 +239,7 @@ def build_data_refresh_job_service(
             player_service=player_service,
         ),
         dispatch_on_startup=not testing,
-        start_poller=not testing,
+        start_poller=not testing and settings.data_refresh_poller_enabled,
         defer_start=os.environ.get(DEFER_DISPATCHER_ENV) == "1",
     )
 
