@@ -27,7 +27,12 @@ The model is intentionally grouped by responsibility:
 
 General process settings (`environment`, `port`, `debug`, and `log_level`) are
 also fields on `RuntimeSettings` and map to `FLASK_ENV`, `PORT`, `FLASK_DEBUG`,
-and `LOG_LEVEL`.
+and `LOG_LEVEL`. `data_refresh_poller_enabled` maps to
+`DATA_REFRESH_POLLER_ENABLED` (default `true`). Staging sets it `false` so its
+idle web service can sleep: the data-refresh poller queries the database every
+15 seconds, which Railway counts as activity. Queued jobs still dispatch on
+request and when a worker starts; only stale-lease recovery waits for the next
+worker start.
 
 Error reporting is the one exception: `app/utils/sentry_setup.py` reads
 `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE` (default `0.05`) and
