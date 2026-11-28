@@ -9,7 +9,13 @@ allocator.  The waiting parent imports only the standard library.
 A beat ends with ``os._exit`` after flushing its output and Sentry, so a
 provider worker thread still blocked on the network cannot keep the child
 alive after the board has returned.  The parent also kills a child that runs
-past ``BEAT_TIMEOUT_SECONDS`` and carries on with the next beat.
+past ``BEAT_TIMEOUT_SECONDS`` and carries on with the next beat.  A killed
+beat can leave the collector lease held for up to a lease duration after its
+last renewal, so a beat that finds the lease busy exits ``LEASE_BUSY`` and the
+service retries every ``BUSY_RETRY_SECONDS`` instead of waiting a full beat.
+
+A beat never starts the durable data-refresh dispatcher: it would claim queued
+admin refresh jobs that the beat's forced exit then abandons mid-run.
 """
 
 from __future__ import annotations
@@ -43,6 +49,18 @@ CONFIGURATION_REFUSED = 2
 #: so raise this constant with them.
 BEAT_TIMEOUT_SECONDS = 240
 
+#: A beat's exit code when another worker holds the collector lease (or this
+#: beat lost it).
+LEASE_BUSY = 3
+
+#: How soon the service retries a beat that found the lease busy, and how many
+#: times in a row.  Eight retries (four minutes) outlast the 180-second lease a
+#: killed beat may have renewed just before it was killed; after that the
+#: service falls back to the normal beat so a lease another healthy collector
+#: holds does not start a child every 30 seconds for ever.
+BUSY_RETRY_SECONDS = 30
+MAX_BUSY_RETRIES = 8
+
 BEAT_COMMAND = (sys.executable, str(Path(__file__).resolve()), "--beat")
 
 
@@ -72,8 +90,14 @@ def check_cadence(settings: object) -> None:
 def run_beat() -> int:
     """Run one beat in this process and return its exit code."""
 
+    from app.services.job_service import DEFER_DISPATCHER_ENV
     from app.utils.sentry_setup import init_sentry
     from scripts import collect_projections
+
+    # Construct the refresh-job service without recovering queued jobs or
+    # polling: the beat's forced exit would kill any job it claimed.  Web
+    # workers own refresh jobs.
+    os.environ[DEFER_DISPATCHER_ENV] = "1"
 
     database_url = os.environ.get("DATABASE_URL", "").strip()
     if not database_url:
@@ -92,7 +116,10 @@ def run_beat() -> int:
         print(f"refused: {error}")
         return CONFIGURATION_REFUSED
     dependencies = collect_projections.build_dependencies(settings)
-    return collect_projections.run_once(dependencies.projection_collection_coordinator)
+    return collect_projections.run_once(
+        dependencies.projection_collection_coordinator,
+        busy_exit_code=LEASE_BUSY,
+    )
 
 
 def run(
@@ -101,6 +128,7 @@ def run(
 ) -> int:
     """Run a beat process every ``BEAT_SECONDS`` until one refuses its configuration."""
 
+    busy_retries = 0
     while True:
         started = time.monotonic()
         try:
@@ -113,11 +141,17 @@ def run(
                 f"projection collector beat killed after {timeout_seconds:g} s",
                 flush=True,
             )
+            busy_retries = 0
             time.sleep(max(0.0, BEAT_SECONDS - (time.monotonic() - started)))
             continue
         if code == CONFIGURATION_REFUSED:
             return code
-        if code != 0:
+        if code == LEASE_BUSY and busy_retries < MAX_BUSY_RETRIES:
+            busy_retries += 1
+            time.sleep(BUSY_RETRY_SECONDS)
+            continue
+        busy_retries = 0
+        if code not in (0, LEASE_BUSY):
             print(f"projection collector beat failed with exit code {code}", flush=True)
         time.sleep(BEAT_SECONDS)
 

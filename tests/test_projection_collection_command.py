@@ -225,7 +225,7 @@ def test_the_service_kills_a_beat_that_hangs_and_carries_on(monkeypatch, tmp_pat
     assert capsys.readouterr().out == "projection collector beat killed after 1 s\n"
 
 
-def _run_beat_entry(coordinator_run: str) -> subprocess.CompletedProcess[str]:
+def _run_beat_entry(coordinator_run: str, prelude: str = "") -> subprocess.CompletedProcess[str]:
     """Run ``projection_collection_service.py --beat`` as ``__main__`` with a stand-in coordinator."""
 
     script = REPOSITORY_ROOT / "scripts" / "projection_collection_service.py"
@@ -236,7 +236,7 @@ def _run_beat_entry(coordinator_run: str) -> subprocess.CompletedProcess[str]:
         sys.path.insert(0, {str(REPOSITORY_ROOT)!r})
         from app.config.settings import ProjectionCollectionSettings
         from scripts import collect_projections
-
+        {textwrap.indent(textwrap.dedent(prelude), " " * 8).lstrip()}
         settings = SimpleNamespace(
             nba=SimpleNamespace(current_season="2025-26"),
             projection_collection=ProjectionCollectionSettings(),
@@ -304,6 +304,216 @@ def test_a_beat_that_raises_exits_one_with_its_traceback():
     assert completed.returncode == 1
     assert completed.stdout == ""
     assert "ValueError: board exploded" in completed.stderr
+
+
+def test_a_beat_that_finds_the_lease_busy_exits_distinctly_and_the_cli_does_not(monkeypatch, capsys):
+    busy = SimpleNamespace(status="busy", reason="lease_held")
+    monkeypatch.setattr(collect_projections, "load_settings", lambda **_kwargs: _settings())
+    monkeypatch.setattr(
+        collect_projections,
+        "build_dependencies",
+        lambda _settings: SimpleNamespace(projection_collection_coordinator=_coordinator(busy, [])),
+    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql://collector.example/statsplus")
+
+    assert projection_collection_service.run_beat() == 3
+    assert collect_projections.main(["--database-url", "postgresql://collector.example/statsplus"]) == 0
+    assert capsys.readouterr().out == "busy: lease_held\nbusy: lease_held\n"
+
+
+_LATE_RENEWAL_BEAT = """
+import os, sys, time
+clock, log = CLOCK, LOG
+now = float(open(clock).read())
+beats = open(log).read().splitlines() if os.path.exists(log) else []
+
+def finish(seconds, line, code):
+    open(log, "a").write(line + "\\n")
+    open(clock, "w").write(str(now + seconds))
+    sys.exit(code)
+
+if not beats:
+    # The beat the service kills at its timeout; it renewed the lease at
+    # about 230 s, so the lease stays held until 410 s after it started.
+    open(log, "a").write(f"hung {now}\\n")
+    open(clock, "w").write(str(now + 240))
+    time.sleep(60)
+lease_expires = float(beats[0].split()[1]) + 410
+if now < lease_expires:
+    finish(10, f"busy {now}", 3)
+finish(60, f"collected {now}", 0)
+"""
+
+
+def _virtual_clock(monkeypatch, clock, log, stop_after):
+    """Drive the service on a clock the stand-in beats also advance."""
+
+    sleeps = []
+
+    class Stop(Exception):
+        pass
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock.write_text(str(float(clock.read_text()) + seconds))
+        if stop_after(log.read_text().splitlines(), sleeps):
+            raise Stop
+
+    _patch_sleep(monkeypatch, sleep)
+    monkeypatch.setattr(projection_collection_service.time, "monotonic", lambda: float(clock.read_text()))
+    return sleeps, Stop
+
+
+def test_a_beat_killed_while_it_holds_a_renewed_lease_is_followed_by_a_poll_inside_the_live_window(
+    monkeypatch, tmp_path
+):
+    from app.services.projection_archive import PROJECTION_LIVE_MAX_AGE
+
+    # The previous beat confirmed every provider at 0 s; the service woke at 300 s.
+    clock = tmp_path / "clock"
+    clock.write_text("300")
+    log = tmp_path / "beats.log"
+    script = tmp_path / "beat.py"
+    script.write_text(_LATE_RENEWAL_BEAT.replace("CLOCK", repr(str(clock))).replace("LOG", repr(str(log))))
+    sleeps, Stop = _virtual_clock(
+        monkeypatch,
+        clock,
+        log,
+        lambda beats, sleeps: beats[-1].startswith("collected") or len(sleeps) > 20,
+    )
+
+    with pytest.raises(Stop):
+        projection_collection_service.run([sys.executable, str(script)], timeout_seconds=1)
+
+    beats = log.read_text().splitlines()
+    assert beats[0] == "hung 300.0"
+    assert beats[-1].startswith("collected")
+    collected_at = float(beats[-1].split()[1])
+    # The collecting beat writes its confirmation within its 60 s.
+    assert collected_at + 60 < PROJECTION_LIVE_MAX_AGE.total_seconds()
+    assert set(beats[1:-1]) <= {line for line in beats if line.startswith("busy")}
+
+
+def test_busy_retries_are_bounded_and_fall_back_to_the_beat(monkeypatch, tmp_path, capsys):
+    command, log = _beat_script(tmp_path, [3] * 20)
+    sleeps = []
+
+    class Stop(Exception):
+        pass
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 10:
+            raise Stop
+
+    _patch_sleep(monkeypatch, sleep)
+
+    with pytest.raises(Stop):
+        projection_collection_service.run(command)
+
+    assert sleeps == [30] * 8 + [300, 30]
+    assert len(log.read_text().split()) == 10
+    # A busy lease is not a failed beat.
+    assert capsys.readouterr().out == ""
+
+
+def test_a_beat_leaves_queued_refresh_jobs_unclaimed(tmp_path):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine, insert, select
+
+    from app.migrations import run_migrations
+    from app.models.job import DataRefreshJob
+
+    database_url = f"sqlite:///{tmp_path / 'collector.sqlite3'}"
+    engine = create_engine(database_url)
+    run_migrations(engine)
+    with engine.begin() as connection:
+        connection.execute(
+            insert(DataRefreshJob.__table__).values(
+                job_id="00000000-0000-0000-0000-000000000001",
+                operation="update_database",
+                status="queued",
+                progress=0.0,
+                created_at=datetime.now(UTC),
+                attempt_count=0,
+            )
+        )
+    script = REPOSITORY_ROOT / "scripts" / "projection_collection_service.py"
+    # A deployed (non-testing) environment, where the dispatcher would start.
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": os.environ.get("HOME", ""),
+        "DATABASE_URL": database_url,
+        "FLASK_ENV": "development",
+        "DFS_ENABLED_PROVIDERS": "",
+    }
+
+    completed = subprocess.run(
+        [sys.executable, str(script), "--beat"],
+        cwd=REPOSITORY_ROOT,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    with engine.connect() as connection:
+        job = connection.execute(select(DataRefreshJob.__table__)).mappings().one()
+    assert (job["status"], job["attempt_count"], job["lease_owner"]) == ("queued", 0, None)
+
+
+_BUFFERED_SENTRY = """
+import json, queue, time as _time
+from sentry_sdk.transport import Transport
+from app.utils import sentry_setup
+
+class Buffered(Transport):
+    # Delivers on a background thread, as the HTTP transport does, so only an
+    # explicit flush gets an event out before os._exit.
+    def __init__(self, options=None):
+        super().__init__(options)
+        self._queue = queue.Queue()
+        threading.Thread(target=self._deliver, daemon=True).start()
+
+    def _deliver(self):
+        while True:
+            envelope = self._queue.get()
+            _time.sleep(0.5)
+            event = envelope.get_event()
+            if event:
+                values = event.get("exception", {}).get("values", [])
+                with open(DELIVERED, "a") as delivered:
+                    delivered.write(json.dumps([(v["type"], v["value"]) for v in values]) + "\\n")
+            self._queue.task_done()
+
+    def capture_envelope(self, envelope):
+        self._queue.put(envelope)
+
+    def flush(self, timeout, callback=None):
+        self._queue.join()
+
+real_init = sentry_setup.init_sentry
+sentry_setup.init_sentry = lambda: real_init(
+    {"SENTRY_DSN": "https://public@o0.ingest.sentry.io/1"}, transport=Buffered()
+)
+"""
+
+
+def test_a_beat_that_raises_delivers_its_sentry_event_before_exiting(tmp_path):
+    delivered = tmp_path / "delivered.jsonl"
+
+    completed = _run_beat_entry(
+        """
+        raise ValueError("board exploded")
+        """,
+        prelude=_BUFFERED_SENTRY.replace("DELIVERED", repr(str(delivered))),
+    )
+
+    assert completed.returncode == 1, completed.stderr
+    assert delivered.read_text() == '[["ValueError", "board exploded"]]\n'
 
 
 def test_the_railway_service_refuses_a_missing_database_and_exits_without_looping(tmp_path):
