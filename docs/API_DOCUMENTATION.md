@@ -5890,8 +5890,10 @@ raw payloads or source identifiers. Absent evidence is JSON `null`:
 ```
 
 Projection collection is not an HTTP refresh operation. The dedicated Railway
-service constructs settings, dependencies, provider executors, and Redis/cache
-clients once, then wakes the same coordinator every five minutes. The
+service (`scripts/projection_collection_service.py`) starts one short-lived
+child process every five minutes; each child builds settings, dependencies,
+provider executors, and Redis/cache clients, runs the coordinator once, and
+exits. The
 coordinator applies the configured 30-minute/5-minute adaptive cadence,
 governed event-status cutoff, database-time lease/renewal and provider-state
 timestamps, provider backoff, and archive persistence path. The one-shot
