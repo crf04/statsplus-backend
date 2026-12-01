@@ -902,7 +902,7 @@ class SeasonCandidateChecks(Protocol):
     ) -> str | None: ...
 
     def season_candidate_lineage_refusals(
-        self, session: Session, candidates: Sequence[tuple[Any, Any]]
+        self, session: Session, candidates: Sequence[tuple[Any, Any]], *, as_created: bool = False
     ) -> dict[str, str | None]: ...
 
 
@@ -2111,10 +2111,13 @@ class DatabaseFirstPublicationReader:
         stream whose live publication is of another season moves to the
         newest of its versions of ``season`` (by cutoff, then version) that the
         cutover's checks pass.  With no ``as_of`` that is its held candidate
-        alone, exactly the version ``cutover_season`` would move.  As of a
-        game's tip it is any candidate, or superseded version never withdrawn
-        (``publication_withdrawn``), cut before the tip.  A coupled family
-        moves as a unit.
+        alone, exactly the version ``cutover_season`` would move, except that
+        a game the ledger corrected after the candidate was created does not
+        refuse it (crf04/statsplus#528): the next candidate records the
+        correction.  As of a game's tip it is any candidate, or superseded
+        version never withdrawn (``publication_withdrawn``), cut before the
+        tip, judged on the ledger's current evidence: no newer candidate
+        replaces a superseded version.  A coupled family moves as a unit.
         """
 
         keys = set(keys)
@@ -2183,7 +2186,9 @@ class DatabaseFirstPublicationReader:
                     reasons[key].append(reason)
             lineage = (
                 self._season_candidates.season_candidate_lineage_refusals(
-                    session, [(moving[key], version) for key, version in passing.items()]
+                    session,
+                    [(moving[key], version) for key, version in passing.items()],
+                    as_created=as_of is None,
                 )
                 if passing
                 else {}
