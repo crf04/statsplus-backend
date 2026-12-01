@@ -37,6 +37,7 @@ from tests.support.season_cutover import (
     NEW_CUTOFF,
     NEW_GAMES,
     NEW_PROVENANCE,
+    NOW,
     OLD,
     PLAYER_LOGS,
     SEASON_STREAM,
@@ -44,6 +45,7 @@ from tests.support.season_cutover import (
     THIN_GAMES,
     THIN_PROVENANCE,
     accept_ledger,
+    correct_game,
     provenance,
     team_defense_waits_for_ten_games,
 )
@@ -340,6 +342,60 @@ def test_a_candidate_on_games_the_ledger_since_corrected_trails_beside_one_on_it
     # One night, one manifest: only the games each candidate rests on differ.
     assert reads[PLAYER_LOGS] == ("candidate", NEW, None, logs.publication_id)
     assert reads[SEASON_STREAM] == ("prior_season", OLD, None, _live(world, SEASON_STREAM))
+
+
+def _offered(world):
+    return [choice["season"] for choice in world.games.list_seasons()["choices"]]
+
+
+def test_a_correction_after_the_candidate_was_built_keeps_serving_it(world):
+    # crf04/statsplus#528: candidate built at NOW, then the morning
+    # correction catch-up replaces one of its games' source observations.
+    logs, _defense = world.hold_ten_games()
+    correct_game(world.engine, NEW_GAMES[0][0], at=NOW + timedelta(minutes=3))
+
+    reads = _reads(world.reader.for_season(NEW).snapshot(KEYS, season=ReadSeason(OLD)))
+
+    assert reads[PLAYER_LOGS] == ("candidate", NEW, None, logs.publication_id)
+    assert _offered(world) == [NEW, OLD]
+
+
+def test_a_correction_before_the_candidate_was_built_still_withdraws_it(world):
+    world.hold_ten_games()
+    correct_game(world.engine, NEW_GAMES[0][0], at=NOW - timedelta(minutes=1))
+
+    with pytest.raises(SeasonUnavailable):
+        world.reader.for_season(NEW).snapshot(KEYS, season=ReadSeason(OLD))
+    assert _offered(world) == [OLD]
+
+
+def test_a_candidate_already_behind_the_ledger_when_built_is_withdrawn_by_a_later_correction(world):
+    # The ledger had replaced the candidate's observation before it was built,
+    # so the later correction is not its only difference from the ledger.
+    world.hold_ten_games()
+    game_id = NEW_GAMES[0][0]
+    correct_game(world.engine, game_id, at=NOW - timedelta(minutes=1), prefix="early")
+    correct_game(world.engine, game_id, at=NOW + timedelta(minutes=3))
+
+    with pytest.raises(SeasonUnavailable):
+        world.reader.for_season(NEW).snapshot(KEYS, season=ReadSeason(OLD))
+
+
+def test_a_corrected_game_whose_old_observation_the_ledger_never_recorded_still_withdraws_it(world):
+    world.hold_ten_games()
+    game_id = NEW_GAMES[0][0]
+    with world.engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM canonical_game_ledger_observation_evidence"
+                " WHERE game_id = :game AND observation_id = :observation"
+            ),
+            {"game": game_id, "observation": f"pbp:{game_id}"},
+        )
+    correct_game(world.engine, game_id, at=NOW + timedelta(minutes=3))
+
+    with pytest.raises(SeasonUnavailable):
+        world.reader.for_season(NEW).snapshot(KEYS, season=ReadSeason(OLD))
 
 
 @pytest.mark.parametrize(

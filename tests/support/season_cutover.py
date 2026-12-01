@@ -372,6 +372,43 @@ def accept_ledger(engine, games, prefix: str) -> None:
             )
 
 
+def correct_game(engine, game_id: str, *, at: datetime, prefix: str = "fix") -> None:
+    """The ledger accepts a correction of ``game_id`` at ``at``, as ``replace_game`` does.
+
+    ``prefix``'s new observation becomes the game's source, and the ledger
+    records it as that game's evidence beside every earlier one.
+    """
+
+    observation_id = f"{prefix}:{game_id}"
+    with engine.begin() as connection:
+        connection.execute(
+            CollectionObservation.__table__.insert().values(
+                observation_id=observation_id,
+                client_observation_id=observation_id,
+                collector_id="test",
+                manifest_id="manifest-other",
+                environment="testing",
+                provider="nba_live_data",
+                observation_type="canonical_game_ledger",
+                scope=json.dumps({"game_id": game_id, "surface": "canonical_game_ledger"}),
+                season=NEW,
+                cutoff=OTHER_CUTOFF,
+                schema_version=1,
+                checksum=observation_id,
+                payload="{}",
+                payload_bytes=2,
+                retrieved_at=OTHER_CUTOFF,
+                accepted_at=OTHER_CUTOFF,
+            )
+        )
+        connection.execute(
+            LedgerObservationEvidence.__table__.insert().values(
+                observation_id=observation_id, game_id=game_id, created_at=at
+            )
+        )
+    accept_ledger(engine, [(game_id, None, None)], prefix)
+
+
 def open_opening_week(engine) -> None:
     """Rewind the ledger to the opening week, before ``manifest-new``."""
 

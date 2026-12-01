@@ -2420,6 +2420,41 @@ def _aware(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
+def _ledger_sources_at(session: Session, current: set[tuple[str, str]], at: datetime) -> set[tuple[str, str]]:
+    """The ``(game_id, source_observation_id)`` each of ``current`` games had at ``at``.
+
+    The ledger replaces a corrected game's source in place and records each
+    source as that game's evidence when it accepts it, so a game whose
+    current source was recorded after ``at`` had then the one evidence row
+    recorded last at or before ``at``.  Any other game keeps its current pair.
+    """
+
+    rows = session.execute(
+        select(
+            LedgerObservationEvidence.game_id,
+            LedgerObservationEvidence.observation_id,
+            LedgerObservationEvidence.created_at,
+        ).where(LedgerObservationEvidence.game_id.in_(tuple(sorted({game_id for game_id, _ in current}))))
+    ).all()
+    at = _aware(at)
+    recorded: dict[str, dict[str, datetime]] = {}
+    for row in rows:
+        recorded.setdefault(str(row.game_id), {})[str(row.observation_id)] = _aware(row.created_at)
+    pairs = set()
+    for game_id, observation_id in current:
+        evidence = recorded.get(game_id, {})
+        accepted = evidence.get(observation_id)
+        earlier = {
+            observation: created_at for observation, created_at in evidence.items() if created_at <= at
+        }
+        latest = max(earlier.values(), default=None)
+        held = [observation for observation, created_at in earlier.items() if created_at == latest]
+        if accepted is not None and accepted > at and len(held) == 1:
+            observation_id = held[0]
+        pairs.add((game_id, observation_id))
+    return pairs
+
+
 def composing_ledger_manifest(
     session: Session,
     *,
@@ -7758,8 +7793,15 @@ class PublicationService(_SessionService):
         cutoff: datetime,
         provenance: Mapping[str, str | None],
         manifest_id: str | None = None,
+        sources_at: datetime | None = None,
     ) -> set[str]:
-        """Validate exact accepted canonical-game evidence for a ledger write."""
+        """Validate exact accepted canonical-game evidence for a ledger write.
+
+        Each game must be the ledger's current source.  With ``sources_at``, a
+        game the ledger corrected after that instant is judged by the source
+        it held then instead (``_ledger_sources_at``); every other check still
+        applies to the evidence ``provenance`` names.
+        """
         if not provenance:
             raise ControlPlaneError("ledger_provenance_required")
         # Only the evidence's identity is judged, never its payload.
@@ -7848,6 +7890,10 @@ class PublicationService(_SessionService):
             ).where(CanonicalGameLedgerGame.game_id.in_(game_ids))
         ).all()
         current_pairs = {(str(game.game_id), str(game.source_observation_id)) for game in games}
+        if sources_at is not None and current_pairs != expected_pairs:
+            current_pairs = _ledger_sources_at(session, current_pairs - expected_pairs, sources_at) | (
+                current_pairs & expected_pairs
+            )
         if current_pairs != expected_pairs or not all(game.evidenced for game in games):
             raise ControlPlaneError("ledger_provenance_not_accepted")
         # Every game, whichever night accepted it, must be the game the
@@ -8531,14 +8577,22 @@ class PublicationService(_SessionService):
         return None
 
     def season_candidate_lineage_refusals(
-        self, session: Session, candidates: Sequence[tuple[PublicationStream, PublicationVersion]]
+        self,
+        session: Session,
+        candidates: Sequence[tuple[PublicationStream, PublicationVersion]],
+        *,
+        as_created: bool = False,
     ) -> dict[str, str | None]:
         """Why each ledger candidate's games are no longer the ledger's accepted evidence, by publication ID.
 
         The ledger replaces a corrected game's source observation in place, so
-        this can refuse a candidate whose other checks passed.  Candidates
-        that record the same games under the same manifest and cutoff share
-        one verdict, judged once.
+        this can refuse a candidate whose other checks passed.  With
+        ``as_created`` a game corrected after the candidate was created is
+        judged by the source the ledger held at its ``created_at``: the
+        Unpublished Season read keeps serving it until the next candidate
+        records the correction (crf04/statsplus#528).  Candidates that record
+        the same games under the same manifest and cutoff (and, with
+        ``as_created``, creation time) share one verdict, judged once.
         """
 
         refusals: dict[str, str | None] = {
@@ -8548,17 +8602,21 @@ class PublicationService(_SessionService):
         lineages = self._candidate_ledger_lineages(
             session, [candidate.publication_id for candidate in ledger]
         )
-        verdicts: dict[tuple[str, datetime, str | None, frozenset[tuple[str, str]]], str | None] = {}
+        verdicts: dict[
+            tuple[str, datetime, str | None, frozenset[tuple[str, str]], datetime | None], str | None
+        ] = {}
         for candidate in ledger:
             provenance = lineages[candidate.publication_id]
             if provenance is None:
                 refusals[candidate.publication_id] = "ledger_provenance_not_accepted"
                 continue
+            sources_at = _aware(candidate.created_at) if as_created else None
             lineage = (
                 candidate.season,
                 _aware(candidate.cutoff),
                 candidate.manifest_id,
                 frozenset(provenance.items()),
+                sources_at,
             )
             if lineage not in verdicts:
                 try:
@@ -8568,6 +8626,7 @@ class PublicationService(_SessionService):
                         cutoff=_aware(candidate.cutoff),
                         provenance=provenance,
                         manifest_id=candidate.manifest_id,
+                        sources_at=sources_at,
                     )
                 except ControlPlaneError as error:
                     verdicts[lineage] = error.reason

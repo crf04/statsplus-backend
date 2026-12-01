@@ -295,8 +295,8 @@ def test_a_past_game_skips_a_version_whose_ledger_lineage_is_withdrawn_for_the_n
     opening_week, ten_games = _hold_a_week_then_ten_games(world)
     judge = world.publications.season_candidate_lineage_refusals
 
-    def withdrawn(session, candidates):
-        refusals = judge(session, candidates)
+    def withdrawn(session, candidates, **kwargs):
+        refusals = judge(session, candidates, **kwargs)
         return {
             publication_id: "ledger_provenance_not_accepted"
             if publication_id == ten_games.publication_id

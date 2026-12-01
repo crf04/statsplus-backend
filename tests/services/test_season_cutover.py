@@ -63,6 +63,7 @@ from tests.support.season_cutover import (
     compose_new,
     compose_other,
     compose_thin,
+    correct_game,
     open_opening_week,
     payload_for,
     pointers,
@@ -777,6 +778,21 @@ def test_a_held_composition_is_governed_by_the_manifest_its_job_names(world, nam
     )
 
     assert (logs.season, logs.status, logs.manifest_id) == (NEW, "candidate", named)
+
+
+def test_a_cutover_refuses_a_candidate_whose_game_was_corrected_after_it_was_built(world):
+    # An Unpublished Season read keeps serving this candidate (crf04/statsplus#528);
+    # a cutover still requires the ledger's current evidence.
+    engine, publications, operations, before = world
+    compose_new(publications, PLAYER_LOGS)
+    compose_new(publications, SEASON_STREAM)
+    correct_game(engine, NEW_GAMES[0][0], at=NOW + timedelta(minutes=3))
+
+    with pytest.raises(ControlPlaneError) as refused:
+        operations.cutover_season(NEW, actor=ACTOR, reason=REASON)
+
+    assert refused.value.reason == "ledger_provenance_not_accepted"
+    assert pointers(engine) == before
 
 
 def test_cutover_refuses_without_a_player_game_logs_candidate(world):

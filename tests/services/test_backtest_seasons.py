@@ -197,7 +197,7 @@ class CutoverChecks:
             return "serving_season_not_ready"
         return self.refused.get(candidate.stream_key)
 
-    def season_candidate_lineage_refusals(self, session, candidates):
+    def season_candidate_lineage_refusals(self, session, candidates, *, as_created=False):
         return {
             candidate.publication_id: "ledger_lineage_withdrawn"
             if candidate.stream_key in self.withdrawn
