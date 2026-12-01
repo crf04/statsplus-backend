@@ -31,8 +31,8 @@ and `LOG_LEVEL`. `data_refresh_poller_enabled` maps to
 `DATA_REFRESH_POLLER_ENABLED` (default `true`). Staging sets it `false` so its
 idle web service can sleep: the data-refresh poller queries the database every
 15 seconds, which Railway counts as activity. Queued jobs still dispatch on
-request and when a worker starts; only stale-lease recovery waits for the next
-worker start.
+request and when a worker starts; a job queued while the worker's two slots are
+busy, and stale-lease recovery, wait for the next request or worker start.
 
 Error reporting is the one exception: `app/utils/sentry_setup.py` reads
 `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE` (default `0.05`) and
@@ -158,8 +158,9 @@ normalized snapshot or bounded failure. The recorder authorizes exactly the
 providers in `DFS_ENABLED_PROVIDERS` for the reader's current-season canonical
 query; it rejects every provider when that set is empty and rejects a disabled
 provider or different query before writing. Provider polling and scheduling
-are owned by the dedicated `ProjectionCollectionCoordinator`, invoked by
-`scripts/collect_projections.py` as a one-shot operator/Railway process. It
+are owned by the dedicated `ProjectionCollectionCoordinator`, invoked once per run by
+`scripts/collect_projections.py` (operator one-shot) and by each beat of the
+`scripts/projection_collection_service.py` Railway service. It
 uses one database-backed lease, reads the canonical Event Catalog before
 polling, and records outcomes through the same recorder seam; it never runs
 from a request route. After each poll, and on a run where newly started games

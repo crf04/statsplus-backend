@@ -26,7 +26,7 @@ State that must not cross `fork` is owned per worker:
 
 | Resource | Handling |
 | --- | --- |
-| Durable refresh dispatcher | The config sets `STATSPLUS_DEFER_DATA_REFRESH_DISPATCHER=1` before the app loads, so the master constructs `DataRefreshJobService` with `defer_start=True` (no recovery dispatch, no poller thread, no claimed lease). `post_fork` calls `start_dispatcher()` in each worker, which generates that process' lease owner (`uuid:pid:thread`) and then dispatches and starts the poller as construction does elsewhere. Each start logs one INFO line, `Data refresh dispatcher started pid=<pid> owner=<owner> poller=on`, so a deploy's logs show one line per worker, each with a distinct pid and owner. A service whose dispatcher started before a fork refuses to start in the child. |
+| Durable refresh dispatcher | The config sets `STATSPLUS_DEFER_DATA_REFRESH_DISPATCHER=1` before the app loads, so the master constructs `DataRefreshJobService` with `defer_start=True` (no recovery dispatch, no poller thread, no claimed lease). `post_fork` calls `start_dispatcher()` in each worker, which generates that process' lease owner (`uuid:pid:thread`) and then dispatches and, unless `DATA_REFRESH_POLLER_ENABLED=false`, starts the poller as construction does elsewhere. Each start logs one INFO line, `Data refresh dispatcher started pid=<pid> owner=<owner> poller=on` (`poller=off` where the setting disables it), so a deploy's logs show one line per worker, each with a distinct pid and owner. A service whose dispatcher started before a fork refuses to start in the child. |
 | SQLAlchemy engine pool | `post_fork` calls `engine.dispose(close=False)`, so a worker never reuses a DBAPI connection opened in the master. |
 | Redis client | No action: redis-py's connection pool records its pid and resets itself on first use in a new process. |
 | Firebase Admin | No action: `initialize_app` parses credentials without I/O or threads; the auth client and its HTTP session are built lazily in the worker that verifies a token. |
@@ -695,8 +695,9 @@ being retained by a long-lived allocator (it held about 1.8 GB). A beat ends
 with `os._exit` after flushing its output and Sentry, so a provider worker
 thread still blocked after the board deadline cannot keep the child alive; the
 service also kills a child that runs past `BEAT_TIMEOUT_SECONDS` (240 s, start-up
-plus the 180-second lease with a minute to spare; raise it with
-`PROJECTION_COLLECTION_LEASE_SECONDS`), logs it and starts the next beat when
+plus the 180-second lease with a minute to spare; the service cannot read
+settings, so raise this constant whenever `PROJECTION_COLLECTION_LEASE_SECONDS`
+or `PROJECTION_COLLECTION_BOARD_DEADLINE_SECONDS` goes up), logs it and starts the next beat when
 that beat's five minutes are up. A killed beat may have renewed the collector
 lease just before it was killed, so a beat that finds the lease busy exits 3
 and the service retries every 30 seconds, at most eight times in a row, before
@@ -3027,7 +3028,8 @@ with the closed registry for `update_database`, both PBP refreshes,
 are persisted. A bounded dispatcher wakes immediately after enqueue and polls
 every 15 seconds (`poll_interval`) per process (per Gunicorn worker; the
 pre-forking master defers it, see "Pre-forking process model") for restart and expired-lease
-recovery; the 60-second lease is renewed by a separate 5-second heartbeat
+recovery, unless `DATA_REFRESH_POLLER_ENABLED=false` (staging; see
+docs/SETTINGS.md), where recovery waits for the next request or worker start; the 60-second lease is renewed by a separate 5-second heartbeat
 while a handler runs, so the poll cadence bounds only recovery latency, not
 lease health. The service takes an injectable executor and clock;
 tests use a `SynchronousExecutor` and `dispatch_once()` so job completion is
