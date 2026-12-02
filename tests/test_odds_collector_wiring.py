@@ -100,6 +100,8 @@ def test_sentry_is_initialized_so_the_guard_alerts_are_delivered(monkeypatch):
             credits=0,
             unresolved_events=0,
             unresolved_players=0,
+            source="odds_api",
+            bestbook="off",
         ),
     )
     monkeypatch.setattr(odds_collection, "build_odds_collection", lambda deps, cfg: coordinator)
@@ -134,6 +136,8 @@ def test_cron_logs_show_the_cycle_line_and_the_summary_carries_remaining_credits
             unresolved_events=0,
             unresolved_players=0,
             remaining=4000,
+            source="odds_api",
+            bestbook="off",
         ),
     )
     monkeypatch.setattr(odds_collection, "build_odds_collection", lambda d, c: coordinator)

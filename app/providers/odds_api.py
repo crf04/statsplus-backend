@@ -112,6 +112,10 @@ class OddsEvent:
     commence_time: datetime
     home_team: str
     away_team: str
+    #: NBA tricodes when the source states them (BestBook); the Odds API names
+    #: teams only, and ``team_tricode`` reads the name.
+    home_tricode: str | None = None
+    away_tricode: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +143,9 @@ class ParsedEventOdds:
     #: upstream answered empty (props not posted); anything else is a real
     #: snapshot even when every quote in it was dropped or omitted.
     bookmaker_count: int = 0
+    #: (book, player, market) groups omitted for pricing no line on both
+    #: sides (BestBook lists every alternate line one-sided).
+    no_main_line_omitted: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,21 +443,28 @@ class OddsApiClient:
         )
         return EventsResult(parse_events(body), parse_quota(headers))
 
-    def event_odds(self, event_id: str) -> EventOddsResult:
-        """One event's standard prop markets for this client's region."""
+    def event_odds(self, event_id: str, *, bookmakers: frozenset[str] | None = None) -> EventOddsResult:
+        """One event's standard prop markets for this client's region, or for
+        ``bookmakers`` of its allowlist alone.  The vendor bills up to ten
+        named bookmakers as one region, so the cost is ``CALL_COST`` either way."""
 
         path = f"/v4/sports/{SPORT_KEY}/events/{event_id}/odds"
+        allowlist = REGION_ALLOWLISTS[self._regions]
+        scope = {"regions": self._regions}
+        if bookmakers is not None:
+            allowlist &= bookmakers
+            scope = {"bookmakers": ",".join(sorted(bookmakers))}
         body, headers = self._get(
             path,
             {
-                "regions": self._regions,
+                **scope,
                 "markets": ",".join(MARKET_CATEGORIES),
                 "oddsFormat": "american",
                 "dateFormat": "iso",
             },
         )
         quota = parse_quota(headers)
-        parsed = parse_event_odds(body, allowlist=REGION_ALLOWLISTS[self._regions])
+        parsed = parse_event_odds(body, allowlist=allowlist)
         # An empty response is documented as free; trust the header when it
         # is present and otherwise assume nothing was spent.
         cost = quota.last_cost if quota.last_cost is not None else 0

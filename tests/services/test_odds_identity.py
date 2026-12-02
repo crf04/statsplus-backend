@@ -84,6 +84,8 @@ def resolve(posted, rows, teams=(DET, BKN), repository=None):
         ("Moe Wagner", "Moritz Wagner", 1629021),
         ("Ron Holland", "Ronald Holland II", 1641842),
         ("Vincent Williams Jr", "Vince Williams Jr.", 1631246),
+        # BestBook adds the second surname (crf04/statsplus#530).
+        ("Hugo González Peña", "Hugo González", HUGO),
     ],
 )
 def test_a_posted_name_resolves_to_the_rosters_spelling_of_the_same_player(posted, catalog_name, player_id):

@@ -4,7 +4,8 @@
 This is the entry point of its own Railway cron service (``railway.odds.json``,
 every five minutes), deliberately not part of the projection collector: a
 slow Odds API must never delay a DFS beat.  Requires ``ODDS_API_ENABLED=true``
-and ``ODDS_API_KEY`` in the environment; ``DATABASE_URL`` is read from the
+and ``ODDS_API_KEY`` in the environment; with ``BESTBOOK_API_KEY`` too, the
+beat first polls BestBook for five books (crf04/statsplus#530); ``DATABASE_URL`` is read from the
 environment unless ``--database-url`` is given.  When ``SENTRY_DSN`` is set,
 Sentry is initialized as in the web app so the guard's alerts are delivered.
 
@@ -83,7 +84,7 @@ def _odds_beat(dependencies, settings) -> int:
     print(
         f"{result.status}: {result.reason} tier={result.tier} calls={result.calls} "
         f"credits={result.credits} remaining={result.remaining} unresolved_events={result.unresolved_events} "
-        f"unresolved_players={result.unresolved_players}"
+        f"unresolved_players={result.unresolved_players} source={result.source} bestbook={result.bestbook}"
     )
     return 0 if result.status in {"complete", "partial", "no_work", "busy", "backoff"} else 1
 

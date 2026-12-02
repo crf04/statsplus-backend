@@ -278,6 +278,7 @@ NAME_VARIANTS: tuple[tuple[str, ...], ...] = (
     ("Alex Sarr", "Alexandre Sarr"),
     ("Miles McBride", "Deuce McBride"),
     ("Luguentz Dort", "Lu Dort"),
+    ("Hugo González", "Hugo González Peña"),
 )
 
 _VARIANT_BASE = {

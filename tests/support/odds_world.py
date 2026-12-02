@@ -22,6 +22,7 @@ from sqlalchemy import create_engine, insert
 from app.config.settings import OddsApiSettings, RuntimeSettings
 from app.migrations import run_migrations
 from app.models.athlete_catalog import AthleteCatalog
+from app.providers.bestbook import BestBookClient
 from app.providers.dfs import NBAMarketQuery
 from app.providers.odds_api import (
     REGION_ALLOWLISTS,
@@ -34,6 +35,7 @@ from app.providers.odds_api import (
 )
 from app.providers.registry import dfs_provider_live_max_ages, dfs_provider_names
 from app.services.athlete_mapping_repository import AthleteMappingRepository
+from app.services.bestbook_collection import BestBookCollector
 from app.services.event_catalog_service import EventCatalogService
 from app.services.event_mapping_repository import EventMappingRepository
 from app.services.event_resolver import EventResolver
@@ -46,6 +48,7 @@ from app.services.projection_archive import (
     ProjectionArchiveReadScope,
     ProjectionRecordingService,
 )
+from app.services.sportsbook_quotes import SportsbookQuoteStore
 from app.services.statistic_catalog import StatisticCatalog, StatisticResolver
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "odds_api"
@@ -118,6 +121,8 @@ class FakeClient:
         self.odds_by_event = dict(odds_by_event or {})
         self.remaining = remaining
         self.event_calls: list[str] = []
+        #: The ``bookmakers`` scope of each ``event_odds`` call (``None``: the region).
+        self.bookmakers: list[frozenset[str] | None] = []
         self.list_calls = 0
         self.error: OddsApiError | None = None
         self.odds_error: OddsApiError | None = None
@@ -136,14 +141,18 @@ class FakeClient:
             self.on_list()
         return result
 
-    def event_odds(self, event_id):
+    def event_odds(self, event_id, *, bookmakers=None):
         self.event_calls.append(event_id)
+        self.bookmakers.append(bookmakers)
         if self.odds_error is not None:
             raise self.odds_error
         # The recorded body is the Lakers game's; any other event is empty.
         body = self.odds_by_event.get(
             event_id, self.odds if event_id == EVENT_ID else load("event_odds_empty")
         )
+        if bookmakers is not None:
+            # As the vendor does: only the named books come back.
+            body = {**body, "bookmakers": [b for b in body["bookmakers"] if b["key"] in bookmakers]}
         parsed = parse_event_odds(body, allowlist=REGION_ALLOWLISTS[self.regions])
         # The vendor charges for the markets a response carries, whichever
         # of its bookmakers the allowlist then keeps.
@@ -198,11 +207,12 @@ def event_row(game_id, home_id, home, home_tri, away_id, away, away_tri, tip):
     }
 
 
-def build_world(tmp_path, *, clock_holder=None, athletes=ATHLETES, database_url=None):
+def build_world(tmp_path, *, clock_holder=None, athletes=ATHLETES, database_url=None, extra_events=()):
     """Return a namespace with engine, resolvers, and a coordinator factory.
 
     ``database_url`` swaps the throwaway SQLite file for a database the caller
-    has emptied (the Postgres integration test).
+    has emptied (the Postgres integration test).  ``extra_events`` adds Event
+    Catalog rows (``event_row``) beside the two games every world has.
     """
 
     url = database_url or f"sqlite:///{tmp_path / 'odds.sqlite3'}"
@@ -227,6 +237,7 @@ def build_world(tmp_path, *, clock_holder=None, athletes=ATHLETES, database_url=
                     "LAC",
                     datetime(2026, 10, 22, 2, 0, tzinfo=UTC),
                 ),
+                *extra_events,
             ]
         ),
         NOW,
@@ -249,6 +260,8 @@ def build_world(tmp_path, *, clock_holder=None, athletes=ATHLETES, database_url=
     world = SimpleNamespace(
         engine=engine,
         settings=settings,
+        event_resolver=resolver,
+        event_repository=event_repository,
         catalog_service=catalog_service,
         athlete_catalog=Catalog(),
         athlete_repository=athlete_repository,
@@ -259,7 +272,7 @@ def build_world(tmp_path, *, clock_holder=None, athletes=ATHLETES, database_url=
         clock=clock_holder or [NOW],
     )
 
-    def coordinator(client, *, odds_settings=None, notify=None):
+    def coordinator(client, *, odds_settings=None, notify=None, bestbook=None):
         return OddsCollectionCoordinator(
             engine,
             client=client,
@@ -271,9 +284,28 @@ def build_world(tmp_path, *, clock_holder=None, athletes=ATHLETES, database_url=
             settings=odds_settings or OddsApiSettings(enabled=True, api_key="k" * 24, regions="us"),
             clock=lambda: world.clock[0],
             notify=notify or (lambda level, message: None),
+            bestbook=bestbook,
+        )
+
+    def bestbook_collector(session, *, notify=None, key="b" * 32):
+        """BestBook over the real client, parser and resolvers; ``session`` is its transport."""
+
+        return BestBookCollector(
+            engine,
+            client=BestBookClient(key, session=session),
+            event_mapper=OddsEventMapper(
+                resolver=resolver, mapping_repository=event_repository, season=SEASON, provider="bestbook"
+            ),
+            name_resolver=RosterNameResolver(
+                catalog=Catalog(), mapping_repository=athlete_repository, season=SEASON, provider="bestbook"
+            ),
+            store=SportsbookQuoteStore(engine),
+            clock=lambda: world.clock[0],
+            notify=notify or (lambda level, message: None),
         )
 
     world.coordinator = coordinator
+    world.bestbook_collector = bestbook_collector
 
     catalog = StatisticCatalog.load_default()
     query = NBAMarketQuery(season=SEASON)

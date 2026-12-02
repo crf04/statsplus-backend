@@ -2186,7 +2186,7 @@ completed-season rate its `scores` read, focal game included, although its
 from it.
 
 `book_lines` (#377, crf04/statsplus#185) is additive and always present: sportsbook
-player-prop lines from The Odds API, keyed by category (a subset of `PTS`,
+player-prop lines keyed by category (a subset of `PTS`,
 `REB`, `AST`, `3PM`, `PRA`, `PR`, `PA`, `RA`). It is `{}` for a Historical or Unscheduled
 Matchup, for a game with no quotes, and whenever collection is off. It is a
 sibling of `provenance`, not part of it: a book never appears in `provenance`,
@@ -2212,10 +2212,18 @@ market only books post is not targetable.
 
 `book` is the Odds API bookmaker key from an allowlist of regulated US books
 (`draftkings`, `fanduel`, `betmgm`, `williamhill_us`, `betrivers`,
-`fanatics`); offshore books are never served. `line` is a finite number
+`fanatics`); offshore books are never served. BestBook supplies `draftkings`,
+`fanduel`, `betmgm`, `betrivers` and `fanatics` every 5 minutes from 10:00 ET
+until the closing snapshot (crf04/statsplus#530); The Odds API supplies
+`williamhill_us` on its own day cadence (hourly, every 30 minutes in the last
+three hours), the night and closing polls, and all six books whenever
+BestBook has not answered for over 15 minutes. The response shape does not
+say which source a quote came from. `line` is a finite number
 >= 0. `over` and `under` are integer American prices, either `null` when the
-book posts one side only. `updated_at` is the Odds API's update of that
-book's market, else the poll that read it. `stale` (crf04/statsplus#496) is
+book posts one side only (a BestBook quote is always two-sided: the one line
+the book prices both ways). `updated_at` is The Odds API's last update of
+that book's market, else the poll that read it; a BestBook quote always dates
+from the poll that read it. `stale` (crf04/statsplus#496) is
 `true` when `updated_at` is more than 60 minutes before the read while the game
 has not started; once it has started no quote is stale. `best_over` and
 `best_under` are computed only among the books that are not stale and post the

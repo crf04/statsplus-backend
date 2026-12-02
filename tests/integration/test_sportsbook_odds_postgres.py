@@ -158,3 +158,58 @@ def test_a_write_ahead_poll_takes_its_quotes_at_its_own_time_on_postgres(engine)
 def _polls(engine):
     with engine.connect() as connection:
         return connection.execute(select(OddsApiPoll.__table__)).mappings().all()
+
+
+def test_bestbook_beats_store_its_books_and_persist_its_health_on_postgres(engine, tmp_path):
+    from app.models.sportsbook_odds import OddsApiQuotaState, SportsbookPropLatest
+    from tests.services.test_bestbook_collection import (
+        ATHLETES,
+        CADE,
+        COWARD,
+        DECEMBER_NOON,
+        DET,
+        MEM,
+        MEM_DET,
+        MEM_DET_TIP,
+        Session,
+        load,
+    )
+    from tests.support.odds_world import FakeClient, build_world, event_row
+
+    world = build_world(
+        tmp_path,
+        clock_holder=[DECEMBER_NOON],
+        athletes=(*ATHLETES, (CADE, "Cade Cunningham", DET, "DET"), (COWARD, "Cedric Coward", MEM, "MEM")),
+        extra_events=(event_row(MEM_DET, DET, "Pistons", "DET", MEM, "Grizzlies", "MEM", MEM_DET_TIP),),
+        database_url=engine.url.render_as_string(hide_password=False),
+    )
+    session = Session(load("events"), load("lines_mem_det"))
+    coordinator = world.coordinator(FakeClient(events=[]), bestbook=world.bestbook_collector(session))
+
+    first = coordinator.run()
+    session.events = type(session.events)(503, None)
+    world.clock[0] = DECEMBER_NOON + timedelta(minutes=20)
+    second = coordinator.run()
+
+    assert (first.source, second.source, second.bestbook) == ("bestbook", "odds_api", "failed:server")
+    with world.engine.connect() as connection:
+        state = (
+            connection.execute(
+                select(OddsApiQuotaState.__table__).where(OddsApiQuotaState.state_key == "bestbook")
+            )
+            .mappings()
+            .one()
+        )
+        books = (
+            connection.execute(
+                select(SportsbookPropLatest.book).where(
+                    SportsbookPropLatest.canonical_player_id == CADE,
+                    SportsbookPropLatest.market_category == "PR",
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert (state["consecutive_failures"], state["last_failure_reason"]) == (1, "server")
+    assert state["observed_at"] == DECEMBER_NOON
+    assert sorted(books) == ["betmgm", "draftkings", "fanatics", "fanduel"]

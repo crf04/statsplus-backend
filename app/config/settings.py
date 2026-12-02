@@ -306,6 +306,11 @@ class OddsApiSettings:
     #: ``us`` is the deferred sportsbook ``book_lines`` feed (#377).  Never
     #: both: a request costs markets x regions.
     regions: str = "us_dfs"
+    #: BestBook serves DraftKings, FanDuel, BetMGM, BetRivers and Fanatics
+    #: every beat for the ``us`` feed (crf04/statsplus#530); without a key the
+    #: Odds API serves them as before.  Read from ``BESTBOOK_API_KEY`` only.
+    bestbook_api_key: str | None = field(default=None, repr=False)
+    bestbook_base_url: str = "https://api.bestbook.app"
 
     def __post_init__(self) -> None:
         # Deferred: the providers package imports this module back.
@@ -969,6 +974,8 @@ def _build_settings(
                 plan_credits=reader.integer("ODDS_API_PLAN_CREDITS", 20000),
                 reserve_credits=reader.integer("ODDS_API_RESERVE_CREDITS", 1000),
                 regions=(reader.text("ODDS_API_REGIONS") or "us_dfs").lower(),
+                bestbook_api_key=reader.text("BESTBOOK_API_KEY"),
+                bestbook_base_url=reader.text("BESTBOOK_BASE_URL", "https://api.bestbook.app"),
             ),
             feedback=_validated_model(
                 FeedbackSettings,

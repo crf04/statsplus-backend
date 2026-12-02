@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -31,13 +31,18 @@ from app.config.settings import OddsApiSettings
 from app.errors import redact_public_value
 from app.models.projection_collection import ProjectionCollectionLease
 from app.models.sportsbook_odds import OddsApiPoll, OddsApiQuotaState
+from app.providers.bestbook import SERVED_BOOKS, BestBookClient
 from app.providers.dfs import NBAMarketQuery
 from app.providers.odds_api import (
+    BOOK_ALLOWLIST,
     DFS_REGION,
+    SPORTSBOOK_REGION,
     OddsApiClient,
     OddsApiError,
     OddsQuota,
 )
+from app.services import bestbook_collection
+from app.services.bestbook_collection import BestBookCollector
 from app.services.event_resolver import stored_timestamp
 from app.services.odds_dfs_projection import (
     CLOSING_LOOKBACK,
@@ -49,6 +54,7 @@ from app.services.odds_schedule import (
     CALL_COST,
     EventState,
     GameClock,
+    LineSource,
     Tier,
     next_reset,
     plan_cycle,
@@ -77,6 +83,9 @@ STORAGE_BACKOFF = BACKOFF_MAX
 #: ``odds_api_polls.failure_reason`` of a ``complete`` poll whose quotes have
 #: not (yet) been stored; cleared once they have.
 UNPUBLISHED = "unpublished"
+#: What the Odds API's day and final polls ask for while BestBook serves its
+#: five books: Caesars (crf04/statsplus#530, decision 4).
+ODDS_API_ONLY_BOOKS = BOOK_ALLOWLIST - SERVED_BOOKS
 _QUOTA_WARN_FRACTION = 0.25
 _QUOTA_ALERT_FRACTION = 0.10
 
@@ -97,6 +106,10 @@ class OddsRunResult:
     unresolved_events: int = 0
     unresolved_players: int = 0
     remaining: int | None = None
+    #: Who polled the day and final windows, and BestBook's own outcome
+    #: (``off`` without a key).
+    source: str = LineSource.ODDS_API.value
+    bestbook: str = "off"
 
 
 def _utc(value: datetime | str | None) -> datetime | None:
@@ -138,6 +151,7 @@ class OddsCollectionCoordinator:
         owner: str = "odds-collector",
         notify: Callable[[int, str], None] | None = None,
         dfs_writer: PrizePicksProjectionWriter | None = None,
+        bestbook: BestBookCollector | None = None,
     ) -> None:
         self.engine = engine
         self.client = client
@@ -157,6 +171,10 @@ class OddsCollectionCoordinator:
         self.notify = notify or _default_notify
         #: Set for the ``us_dfs`` feed: where PrizePicks quotes are recorded.
         self.dfs_writer = dfs_writer
+        if bestbook is not None and settings.regions != SPORTSBOOK_REGION:
+            raise ValueError("BestBook serves the sportsbook feed only (ODDS_API_REGIONS=us)")
+        #: Set when ``BESTBOOK_API_KEY`` is: polls five books every beat.
+        self.bestbook = bestbook
         self._fence: int | None = None
 
     # -- one beat ----------------------------------------------------------
@@ -168,9 +186,10 @@ class OddsCollectionCoordinator:
             return OddsRunResult("busy", "lease_held")
         self._fence = fence
         try:
-            result = self._run_locked(now, fence)
+            source, bestbook = self._collect_bestbook(now, fence)
+            result = self._run_locked(now, fence, source)
             self._freeze_closing(now)
-            return result
+            return replace(result, source=source.value, bestbook=bestbook)
         except LeaseLost:
             return OddsRunResult("failed", "lease_lost")
         finally:
@@ -195,6 +214,41 @@ class OddsCollectionCoordinator:
                 redact_public_value(f"{type(error).__name__}: {error}")[:300],
             )
 
+    def _collect_bestbook(self, now: datetime, fence: int) -> tuple[LineSource, str]:
+        """BestBook's part of the beat, before the Odds API plans its calls.
+
+        A fault here never stops the Odds API: the source then comes from
+        BestBook's persisted health alone.
+        """
+
+        if self.bestbook is None:
+            return LineSource.ODDS_API, "off"
+
+        def renew() -> None:
+            if not self._renew_lease(fence):
+                raise LeaseLost()
+
+        try:
+            outcome = self.bestbook.run(now, fence=self._assert_lease, renew=renew)
+        except LeaseLost:
+            raise
+        except Exception as error:
+            logger.error("BestBook collection failed: %s", self._redacted(error))
+            try:
+                return self.bestbook.source(now), "failed:unexpected_error"
+            except Exception:
+                return LineSource.ODDS_API, "failed:unexpected_error"
+        return outcome.source, f"{outcome.status}:{outcome.reason}"
+
+    def _redacted(self, error: Exception) -> str:
+        """An exception as operator-safe text: no URL, and neither key."""
+
+        text = redact_public_value(f"{type(error).__name__}: {error}")
+        for key in (self.settings.api_key, self.settings.bestbook_api_key):
+            if key:
+                text = text.replace(key, "[REDACTED]")
+        return text[:300]
+
     def _assert_lease(self, connection: Any) -> None:
         """Fail the transaction unless this worker still holds the lease.
 
@@ -213,7 +267,7 @@ class OddsCollectionCoordinator:
         if row is None or row.owner != self.owner or int(row.fence) != self._fence:
             raise LeaseLost()
 
-    def _run_locked(self, now: datetime, fence: int) -> OddsRunResult:
+    def _run_locked(self, now: datetime, fence: int, source: LineSource) -> OddsRunResult:
         state = self._load_state(now)
         backoff_until = _utc(state["backoff_until"])
         if backoff_until is not None and backoff_until > now:
@@ -279,12 +333,15 @@ class OddsCollectionCoordinator:
                 continue
             # The guard reads the quota as of the previous response (and any
             # shared-key spend it revealed) before every paid call.
+            # While BestBook serves its five books, the day and final polls
+            # ask for the rest alone, and store and remove only theirs.
+            books = ODDS_API_ONLY_BOOKS if source is LineSource.BESTBOOK and span.window.bestbook else None
             floor = 1 if call.kind == "closing" else max(self.settings.reserve_credits, 1)
             if remaining is not None and remaining - CALL_COST < floor:
                 status, reason = "partial", "quota_floor"
                 continue
             try:
-                result = self.client.event_odds(call.odds_event_id)
+                result = self.client.event_odds(call.odds_event_id, bookmakers=books)
             except OddsApiError as error:
                 self.store.record_unstored_poll(
                     odds_event_id=call.odds_event_id,
@@ -395,6 +452,7 @@ class OddsCollectionCoordinator:
                             is_closing=call.kind == "closing",
                             quotes=quotes,
                             unresolved_count=unresolved_names,
+                            books=books,
                             fence=self._assert_lease,
                         )
                     else:
@@ -811,6 +869,31 @@ def build_odds_collection(
     season = settings.nba.current_season
     engine = dependencies.engine
     dfs_writer = _build_dfs_writer(dependencies, season) if odds.regions == DFS_REGION else None
+    bestbook = None
+    if odds.bestbook_api_key and odds.regions == SPORTSBOOK_REGION:
+        bestbook = BestBookCollector(
+            engine,
+            client=BestBookClient(
+                odds.bestbook_api_key,
+                base_url=odds.bestbook_base_url,
+                timeout=odds.request_timeout_seconds,
+            ),
+            event_mapper=OddsEventMapper(
+                resolver=dependencies.event_resolver,
+                mapping_repository=dependencies.event_mapping_repository,
+                season=season,
+                provider=bestbook_collection.PROVIDER,
+            ),
+            name_resolver=RosterNameResolver(
+                catalog=dependencies.athlete_catalog_service,
+                mapping_repository=dependencies.athlete_mapping_repository,
+                season=season,
+                provider=bestbook_collection.PROVIDER,
+            ),
+            store=SportsbookQuoteStore(engine),
+            clock=lambda: datetime.now(UTC),
+            notify=_default_notify,
+        )
     return OddsCollectionCoordinator(
         engine,
         client=client
@@ -834,6 +917,7 @@ def build_odds_collection(
         season=season,
         settings=odds,
         dfs_writer=dfs_writer,
+        bestbook=bestbook,
     )
 
 
@@ -868,11 +952,7 @@ def run_once(coordinator: OddsCollectionCoordinator | None) -> OddsRunResult | N
     try:
         return coordinator.run()
     except Exception as error:
-        text = redact_public_value(f"{type(error).__name__}: {error}")
-        key = coordinator.settings.api_key
-        if key:
-            text = text.replace(key, "[REDACTED]")
-        logger.error("Odds API collection attempt failed: %s", text[:300])
+        logger.error("Odds API collection attempt failed: %s", coordinator._redacted(error))
         return OddsRunResult("failed", "unexpected_error")
 
 

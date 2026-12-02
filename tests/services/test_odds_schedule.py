@@ -530,3 +530,13 @@ def test_an_unsustainable_month_walks_down_to_closing_only_and_never_hits_zero()
     assert result["closings"] == 775  # and no game lost its closing snapshot
     assert result["after_tip"] == 0
     assert {Tier.DEGRADED, Tier.CLOSING} <= result["tiers"]
+
+
+def test_bestbook_serves_until_its_last_live_success_is_over_fifteen_minutes_old():
+    from app.services.odds_schedule import LineSource, line_source
+
+    success = datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+
+    assert line_source(success, success + timedelta(minutes=15)) is LineSource.BESTBOOK
+    assert line_source(success, success + timedelta(minutes=15, seconds=1)) is LineSource.ODDS_API
+    assert line_source(None, success) is LineSource.ODDS_API

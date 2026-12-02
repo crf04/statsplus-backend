@@ -75,10 +75,12 @@ class RosterNameResolver:
         catalog: Any,
         mapping_repository: Any | None,
         season: str,
+        provider: str = PROVIDER,
     ) -> None:
         self._catalog = catalog
         self._repository = mapping_repository
         self._season = season
+        self._provider = provider
 
     def resolve(self, names: Iterable[str], team_ids: Collection[int]) -> dict[str, int]:
         """``{name as posted: canonical player id}``; unresolved names absent."""
@@ -100,12 +102,12 @@ class RosterNameResolver:
         # rosters is read against the game's two teams.
         teams = tuple(TeamEvidence(canonical_id=int(team_id)) for team_id in team_ids)
         resolver = AthleteResolver(roster, mapping_repository=self._repository)
-        identities = [(PROVIDER, athlete_provider_id(name)) for name in distinct]
+        identities = [(self._provider, athlete_provider_id(name)) for name in distinct]
         board = resolver.for_board(self._season, identities)
         resolved: dict[str, ResolvedAthlete] = {}
         for name in distinct:
             evidence = AthleteEvidence(provider_id=athlete_provider_id(name), name=name)
-            resolution = board.resolve(PROVIDER, evidence, self._season, event_teams=teams)
+            resolution = board.resolve(self._provider, evidence, self._season, event_teams=teams)
             player_id: int | None
             if self._repository is None:
                 player_id = resolution.canonical_player_id if resolution.is_auto_qualifying else None
@@ -141,10 +143,13 @@ class MappedEvent:
 class OddsEventMapper:
     """Map Odds API events to canonical games by teams and start time."""
 
-    def __init__(self, *, resolver: Any, mapping_repository: Any | None, season: str) -> None:
+    def __init__(
+        self, *, resolver: Any, mapping_repository: Any | None, season: str, provider: str = PROVIDER
+    ) -> None:
         self._resolver = resolver
         self._repository = mapping_repository
         self._season = season
+        self._provider = provider
 
     def map(self, events: Sequence[OddsEvent]) -> tuple[list[MappedEvent], list[OddsEvent]]:
         """Resolve every event; return ``(mapped, unresolved)``.
@@ -161,10 +166,14 @@ class OddsEventMapper:
                 provider_id=event.event_id,
                 label=f"{event.away_team} @ {event.home_team}",
                 starts_at=event.commence_time,
-                home_team=TeamEvidence(name=event.home_team, abbreviation=team_tricode(event.home_team)),
-                away_team=TeamEvidence(name=event.away_team, abbreviation=team_tricode(event.away_team)),
+                home_team=TeamEvidence(
+                    name=event.home_team, abbreviation=event.home_tricode or team_tricode(event.home_team)
+                ),
+                away_team=TeamEvidence(
+                    name=event.away_team, abbreviation=event.away_tricode or team_tricode(event.away_team)
+                ),
             )
-            resolution = self._resolver.resolve(PROVIDER, evidence, self._season)
+            resolution = self._resolver.resolve(self._provider, evidence, self._season)
             canonical = None
             if self._repository is None:
                 canonical = resolution.canonical_event if resolution.is_auto_qualifying else None

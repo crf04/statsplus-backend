@@ -94,6 +94,27 @@ def test_event_odds_asks_for_the_us_region_standard_markets_in_american_odds():
     )
 
 
+def test_event_odds_for_named_bookmakers_asks_for_them_instead_of_the_region_and_keeps_only_them():
+    # The recorded body carries every book; the vendor would return Caesars alone.
+    session = Session(FakeResponse(200, load("event_odds_five_markets"), quota_headers(19992, 8, 8)))
+
+    result = client_for(session).event_odds(
+        "9e6c2f0a1b7d4c3e8a5f6b7c8d9e0f12", bookmakers=frozenset({"williamhill_us"})
+    )
+
+    ((_, params, _),) = session.calls
+    assert {key: value for key, value in params.items() if key != "apiKey"} == {
+        "bookmakers": "williamhill_us",
+        "markets": "player_points,player_rebounds,player_assists,player_threes,"
+        "player_points_rebounds_assists,player_points_rebounds,player_points_assists,"
+        "player_rebounds_assists",
+        "oddsFormat": "american",
+        "dateFormat": "iso",
+    }
+    assert {quote.book for quote in result.parsed.quotes} == {"williamhill_us"}
+    assert result.cost == 8
+
+
 def test_the_dfs_beat_requests_only_the_us_dfs_region_and_no_alternate_market():
     session = Session(FakeResponse(200, load("event_odds_us_dfs"), quota_headers(19990, 10, 5)))
 

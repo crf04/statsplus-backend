@@ -5015,7 +5015,8 @@ service has `ODDS_API_ENABLED=true` to serve the stored `book_lines`.
 projection archive (next section, crf04/statsplus#215). Never both: a request
 costs unique markets x regions.
 
-Sportsbook Over/Under prices come from The Odds API v4 and are a separate store
+Sportsbook Over/Under prices come from The Odds API v4 and, for five books,
+BestBook (see **BestBook** below), and are a separate store
 from the DFS Projection archive and registry (crf04/statsplus#185 section 6):
 two-sided prices are native columns, the book is a column rather than a
 provider, and nothing here feeds DFS `provenance`, the Targets pool, or the DFS
@@ -5031,9 +5032,18 @@ books), `app/services/odds_identity.py` (event and player resolution),
 ```text
 beat (every 5 min, its own Railway cron service: scripts/collect_odds.py)
   → lease row "odds" in projection_collection_leases (own fence)
+  → BestBook first, when BESTBOOK_API_KEY is set (crf04/statsplus#530):
+    GET /v1/events?league=nba → EventResolver (provider "bestbook", tricodes)
+    → for each game in its day or final window: GET /v1/events/{id}/lines
+    → main lines → roster-scoped AthleteResolver (provider "bestbook")
+    → one transaction: odds_api_polls (cost NULL) + sportsbook_prop_quotes
+      + sportsbook_prop_latest for its five books only
+    → row "bestbook" of odds_api_quota_state: last live success, failures
+    → line_source(): "bestbook" while that success is at most 15 min old
   → GET /events for the next 36h (free) → EventResolver → canonical game
   → plan_cycle: tier + due calls from poll history and odds_api_quota_state
-  → GET /events/{id}/odds (5 credits when props exist; empty responses are free)
+  → GET /events/{id}/odds (5 credits when props exist; empty responses are free;
+    day and final polls name bookmakers=williamhill_us while BestBook is healthy)
   → roster-scoped AthleteResolver (provider "oddsapi", ids "name:<folded>")
   → one transaction: odds_api_polls + sportsbook_prop_quotes (history, only on
     change, plus every closing snapshot) + sportsbook_prop_latest
@@ -5090,6 +5100,52 @@ call, so a monthly reset reopens it): `normal` and `degraded` as above,
 exponentially (1 to 30 minutes). Tier changes and quota below 25% and 10% of
 the plan log a structured line and mirror to Sentry.
 
+**BestBook (crf04/statsplus#530).** BestBook (`https://api.bestbook.app`, a
+flat monthly plan, 300 requests in a burst refilling at 5 per second) is the
+source of DraftKings, FanDuel, BetMGM, BetRivers and Fanatics lines while it is
+healthy. `app/providers/bestbook.py` maps its book ids onto the stored keys
+(`dk`→`draftkings`, `fd`→`fanduel`, `mgm`→`betmgm`, `brs`→`betrivers`,
+`fan`→`fanatics`) and returns the Odds API parser's `ParsedEventOdds`, so the
+store, closing lines and readers are shared. BestBook lists every alternate
+line as its own line priced on one side; `main_line` keeps the one line a book
+prices both ways (`yes` over, `no` under), and a (book, player, market) group
+with none or several is omitted and counted (`no_main_line_omitted`,
+`multi_line_omitted`), never guessed. Only `period: "full"` lines of the eight
+markets are read, and a response with `live: false` stores nothing.
+`app/services/bestbook_collection.py` polls every game in the `day` or `final`
+window on every beat, before the Odds API plans, under the same lease and
+fence. A BestBook poll removes stale latest rows of its five books only, so
+Caesars (`williamhill_us`) stays as the Odds API last wrote it, and the Odds
+API's Caesars-only polls below remove Caesars rows only.
+
+BestBook's health is one persisted fact, the completion of its last beat that
+listed events and fetched every due game with `live: true` (row `bestbook` of
+`odds_api_quota_state`, `observed_at`). `odds_schedule.line_source` reads it:
+within 15 minutes BestBook is the source of its five books, and the Odds API's
+`day` and `final` polls, still planned by the same tiers and credit guard,
+name `bookmakers=williamhill_us` so the response holds Caesars alone (the
+vendor bills up to ten named books as one region, so a call still costs one
+credit per market); older (a 401, a 404 or 5xx on any due game, `live: false`
+or a crash for over 15 minutes) those polls ask for all six books again until
+BestBook answers. A Caesars-only poll serves its cadence slot, so after a
+fallback the next slot polls every book. Each
+beat re-derives the source from that row and the clock, so a crash anywhere
+converges, and a change of source logs one line (a fallback reaches Sentry).
+The `night` poll, the `closing` snapshot and the historical backfill stay on
+the Odds API whatever BestBook's health: the closing poll covers all six books
+in one response, which keeps exactly one closing poll per game for
+`applicable_closing_polls`. BestBook times its windows from the game's
+scheduled tip, as the closing snapshot is, never from its own listed start. It
+checks the window again before each lines request and when the response
+arrives, dropping lines answered once the closing window opened; its write
+transaction also refuses a game whose closing poll exists (for a tip within an
+hour of the scheduled one), so the snapshot is the last write. BestBook runs only
+for `ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
+Odds API beat above. The key is sent only in an `Authorization: Bearer`
+header, never in a URL; errors carry the endpoint path and a closed reason, a
+log filter strips the key from the HTTP library's logging, and
+`run_once` redacts it as it does `ODDS_API_KEY`.
+
 The API key is read from `ODDS_API_KEY` only, lives inside `OddsApiClient`, and
 never appears in an error, log, or Sentry event: errors carry the endpoint
 path and a closed reason, the shared sanitizer in `app/errors.py` (and so the
@@ -5107,9 +5163,9 @@ PrizePicks feed has its own steps below):
    config-as-code path) (cron `*/5 * * * *`, start command
    `python scripts/collect_odds.py`). Give it `DATABASE_URL`, `SENTRY_DSN`,
    `ODDS_API_KEY`, `ODDS_API_RESET_DAY=<day>`, `ODDS_API_ENABLED=true`
-   (optional: `ODDS_API_PLAN_CREDITS`, `ODDS_API_RESERVE_CREDITS`), plus the
-   variables the collector needs to build the app. The key goes on this
-   service only.
+   (optional: `ODDS_API_PLAN_CREDITS`, `ODDS_API_RESERVE_CREDITS`,
+   `BESTBOOK_API_KEY` for five books every beat), plus the variables the
+   collector needs to build the app. The keys go on this service only.
 3. On the **web** service set `ODDS_API_ENABLED=true` only (never the key).
    With the flag off the Matchup serves `"book_lines": {}` even if quotes are
    stored.

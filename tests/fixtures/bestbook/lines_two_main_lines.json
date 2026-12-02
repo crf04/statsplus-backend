@@ -1,0 +1,217 @@
+{
+ "event": {
+  "away": {
+   "id": "MEM",
+   "name": "Memphis Grizzlies"
+  },
+  "date": "2026-12-02",
+  "home": {
+   "id": "DET",
+   "name": "Detroit Pistons"
+  },
+  "id": "nba:2026-12-02-MEM-DET",
+  "league": "nba",
+  "lines": 3365,
+  "start": "2026-12-03T00:10:00Z"
+ },
+ "lines": [
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/1.5",
+   "line": 1.5,
+   "outcomes": [
+    {
+     "name": "Over 1.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 1.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "ausar thompson",
+    "name": "Ausar Thompson",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -2400,
+     "book": "dk",
+     "book_ts": 1796232583731,
+     "decimal": 1.0417,
+     "fee": 0.0027,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/1.5",
+     "prob": 0.96,
+     "side": "yes",
+     "since": 1796231067240,
+     "size": 10.0
+    },
+    {
+     "american": 1150,
+     "book": "dk",
+     "book_ts": 1796232583731,
+     "decimal": 12.5,
+     "fee": 0.0052,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/1.5",
+     "prob": 0.08,
+     "side": "no",
+     "since": 1796230947974,
+     "size": 22.0
+    }
+   ],
+   "team": null,
+   "type": "player_assists"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/3.5",
+   "line": 3.5,
+   "outcomes": [
+    {
+     "name": "Over 3.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 3.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "ausar thompson",
+    "name": "Ausar Thompson",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -300,
+     "book": "dk",
+     "book_ts": 1796232586737,
+     "decimal": 1.3333,
+     "fee": 0.0131,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/3.5",
+     "prob": 0.75,
+     "side": "yes",
+     "since": 1796231767902,
+     "size": 26.0
+    },
+    {
+     "american": 245,
+     "book": "dk",
+     "book_ts": 1796232586737,
+     "decimal": 3.4483,
+     "fee": 0.0144,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/3.5",
+     "prob": 0.29,
+     "side": "no",
+     "since": 1796232116688,
+     "size": 5.0
+    }
+   ],
+   "team": null,
+   "type": "player_assists"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/5.5",
+   "line": 5.5,
+   "outcomes": [
+    {
+     "name": "Over 5.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 5.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "ausar thompson",
+    "name": "Ausar Thompson",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 127,
+     "book": "dk",
+     "book_ts": 1796232587741,
+     "decimal": 2.2727,
+     "fee": 0.0172,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/5.5",
+     "prob": 0.44,
+     "side": "yes",
+     "since": 1796232150762,
+     "size": 133.0
+    },
+    {
+     "american": -138,
+     "book": "dk",
+     "book_ts": 1796232587741,
+     "decimal": 1.7241,
+     "fee": 0.0171,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/5.5",
+     "prob": 0.58,
+     "side": "no",
+     "since": 1796229499699,
+     "size": 860.29
+    }
+   ],
+   "team": null,
+   "type": "player_assists"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/7.5",
+   "line": 7.5,
+   "outcomes": [
+    {
+     "name": "Over 7.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 7.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "ausar thompson",
+    "name": "Ausar Thompson",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 400,
+     "book": "dk",
+     "book_ts": 1796232587739,
+     "decimal": 5.0,
+     "fee": 0.0112,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/7.5",
+     "prob": 0.2,
+     "side": "yes",
+     "since": 1796228899317,
+     "size": 27.0
+    },
+    {
+     "american": -426,
+     "book": "dk",
+     "book_ts": 1796232587739,
+     "decimal": 1.2346,
+     "fee": 0.0108,
+     "line": "nba:2026-12-02-MEM-DET/player_assists/full/ausar thompson/7.5",
+     "prob": 0.81,
+     "side": "no",
+     "since": 1796229488677,
+     "size": 27.0
+    }
+   ],
+   "team": null,
+   "type": "player_assists"
+  }
+ ],
+ "live": true,
+ "seq": 12505
+}

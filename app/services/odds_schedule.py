@@ -35,6 +35,9 @@ TIER_REEVALUATION = timedelta(hours=1)
 #: No call may leave fewer credits than this: ``x-requests-remaining`` never
 #: reaches 0 because of this job.
 MIN_REMAINING_AFTER_CALL = 1
+#: BestBook serves the day and final windows while its last live success is
+#: at most this old (crf04/statsplus#530); after that the Odds API resumes.
+BESTBOOK_HEALTHY_FOR = timedelta(minutes=15)
 
 
 class Tier(str, Enum):
@@ -45,6 +48,21 @@ class Tier(str, Enum):
 
 
 _TIER_ORDER = (Tier.NORMAL, Tier.DEGRADED, Tier.CLOSING, Tier.HALTED)
+
+
+class LineSource(str, Enum):
+    """Who polls the five books in the windows BestBook can serve."""
+
+    BESTBOOK = "bestbook"
+    ODDS_API = "odds_api"
+
+
+def line_source(bestbook_success_at: datetime | None, now: datetime) -> LineSource:
+    """BestBook while its last live success is recent, otherwise the Odds API."""
+
+    if bestbook_success_at is not None and now - bestbook_success_at <= BESTBOOK_HEALTHY_FOR:
+        return LineSource.BESTBOOK
+    return LineSource.ODDS_API
 
 
 def _eastern(tip: datetime, days: int, hour: int) -> datetime:
@@ -67,6 +85,9 @@ class Window:
     #: One populated (paid) poll ends the window for the game; empty answers
     #: are free and repeat at the cadence.
     once: bool = False
+    #: BestBook polls this window every beat, and while it is healthy the
+    #: Odds API polls it for the books BestBook does not serve.
+    bestbook: bool = False
 
 
 #: A game's schedule (crf04/statsplus#430), highest precedence first.  Each
@@ -88,12 +109,14 @@ WINDOWS = (
         lambda tip: tip - FINAL_OPENS,
         lambda tip: tip - CLOSING_OPENS,
         {Tier.NORMAL: HOURLY / 2, Tier.DEGRADED: HOURLY / 2},
+        bestbook=True,
     ),
     Window(
         "day",
         lambda tip: _eastern(tip, 0, 10),
         lambda tip: tip - FINAL_OPENS,
         {Tier.NORMAL: HOURLY},
+        bestbook=True,
     ),
     # Books post opening lines the evening before; one populated poll keeps them.
     Window(
@@ -129,6 +152,14 @@ def window_at(tip: datetime, now: datetime) -> Span | None:
     """The window a game with this tip is in at ``now``, if any."""
 
     return next((span for span in _spans(tip) if span.opens <= now < span.closes), None)
+
+
+def bestbook_due(tip: datetime, now: datetime) -> bool:
+    """Whether BestBook polls a game with this tip at ``now``: every beat of
+    the day and final windows, up to the closing snapshot."""
+
+    span = window_at(tip, now)
+    return span is not None and span.window.bestbook
 
 
 def _populated_in(span: Span, last_populated_at: datetime | None) -> bool:
@@ -348,6 +379,7 @@ def plan_cycle(
 
 
 __all__ = [
+    "BESTBOOK_HEALTHY_FOR",
     "CALL_COST",
     "CLOSING_CLOSES",
     "CLOSING_OPENS",
@@ -359,12 +391,15 @@ __all__ = [
     "CyclePlan",
     "EventState",
     "GameClock",
+    "LineSource",
     "PlannedCall",
     "Span",
     "Tier",
     "Window",
+    "bestbook_due",
     "budget_needs",
     "evaluate_tier",
+    "line_source",
     "next_reset",
     "plan_cycle",
     "step_tier",
