@@ -2221,9 +2221,9 @@ BestBook has not answered for over 15 minutes. The response shape does not
 say which source a quote came from. `line` is a finite number
 >= 0. `over` and `under` are integer American prices, either `null` when the
 book posts one side only (a BestBook quote is always two-sided: the one line
-the book prices both ways). `updated_at` is the source's last change of that
-book's market (for BestBook, the newer of the two sides' prices), else the
-poll that read it. `stale` (crf04/statsplus#496) is
+the book prices both ways). `updated_at` is The Odds API's last update of
+that book's market, else the poll that read it; a BestBook quote always dates
+from the poll that read it. `stale` (crf04/statsplus#496) is
 `true` when `updated_at` is more than 60 minutes before the read while the game
 has not started; once it has started no quote is stale. `best_over` and
 `best_under` are computed only among the books that are not stale and post the

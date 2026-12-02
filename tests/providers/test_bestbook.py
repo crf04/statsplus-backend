@@ -56,7 +56,7 @@ def test_an_alternate_ladder_keeps_only_each_books_two_sided_line():
         for quote in parsed.quotes
         if quote.book == "draftkings" and quote.player_name == "Cade Cunningham" and quote.category == "PTS"
     ]
-    assert draftkings.last_update == datetime(2026, 12, 2, 16, 48, 25, 344000, tzinfo=UTC)
+    assert draftkings.last_update is None  # the quote dates from our poll
     assert "pin" in parsed.dropped_books
 
 

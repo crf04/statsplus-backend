@@ -136,6 +136,21 @@ def test_a_beat_stores_bestbooks_main_lines_under_the_stored_book_keys(december)
     )
 
 
+def test_a_served_quote_is_as_old_as_the_poll_that_last_read_it(december):
+    # BestBook dates DraftKings' Cunningham points prices from 11:48 ET, when
+    # they first appeared; the beat at 12:55 ET reads them again.
+    session = Session(load("events"), load("lines_mem_det"))
+    coordinator = december.coordinator(FakeClient(events=[]), bestbook=december.bestbook_collector(session))
+    coordinator.run()
+    december.clock[0] = DECEMBER_NOON + timedelta(minutes=25)
+    coordinator.run()
+
+    lines = SportsbookQuoteReader(december.engine).book_lines(MEM_DET, now=december.clock[0], started=False)
+    (draftkings,) = [b for b in lines[CADE]["PTS"]["books"] if b["book"] == "draftkings"]
+    assert (draftkings["updated_at"], draftkings["stale"]) == ("2026-12-02T17:55:00Z", False)
+    assert lines[CADE]["PTS"]["as_of"] == "2026-12-02T17:55:00Z"
+
+
 def test_a_bestbook_poll_replaces_only_its_own_five_books(december):
     # The Odds API's night poll left Caesars and an older DraftKings line.
     SportsbookQuoteStore(december.engine).record_poll(

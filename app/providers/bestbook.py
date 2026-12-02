@@ -18,7 +18,6 @@ import logging
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -100,12 +99,6 @@ def _two_sided(by_line: Mapping[float, Mapping[str, int | None]]) -> list[tuple[
     ]
 
 
-def _since(value: Any) -> datetime | None:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        return None
-    return datetime.fromtimestamp(value / 1000, tz=UTC)
-
-
 def parse_events(payload: Any) -> BestBookEvents:
     """Decode ``/v1/events``; malformed entries are skipped."""
 
@@ -150,7 +143,6 @@ def parse_event_lines(payload: Any) -> BestBookLines:
     if not isinstance(payload, Mapping) or not isinstance(payload.get("lines"), list):
         raise BestBookError("invalid_response", path="/v1/events/lines")
     groups: dict[tuple[str, str, str], dict[float, dict[str, int | None]]] = defaultdict(dict)
-    since: dict[tuple[str, str, str], datetime] = {}
     player_teams: dict[str, str] = {}
     dropped: set[str] = set()
     for item in payload["lines"]:
@@ -177,11 +169,7 @@ def parse_event_lines(payload: Any) -> BestBookLines:
             side = price.get("side")
             if side not in (OVER, UNDER):
                 continue
-            key = (book, name, market_key)
-            groups[key].setdefault(line, {})[side] = _american(price.get("american"))
-            changed = _since(price.get("since"))
-            if changed is not None and (key not in since or changed > since[key]):
-                since[key] = changed
+            groups[(book, name, market_key)].setdefault(line, {})[side] = _american(price.get("american"))
     quotes: list[BookQuote] = []
     no_main = several = 0
     for (book, name, market_key), by_line in groups.items():
@@ -202,7 +190,9 @@ def parse_event_lines(payload: Any) -> BestBookLines:
                 line=line,
                 over=over,
                 under=under,
-                last_update=since.get((book, name, market_key)),
+                # BestBook's ``since`` is when a price first appeared, not
+                # when it was last confirmed: the quote dates from our poll.
+                last_update=None,
             )
         )
     books_seen = {book for book, _, _ in groups}
