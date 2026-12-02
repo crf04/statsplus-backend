@@ -151,8 +151,13 @@ class BestBookCollector:
             calls += 1
             if not lines.live:
                 return BestBookOutcome("failed", "not_live", calls, quotes, unresolved, omitted)
+            # And at completion: lines answered once the window opened are
+            # dropped, not stored as a pregame read.
+            received = self.clock()
+            if not bestbook_due(tip, received):
+                continue
             try:
-                stored, missing = self._store(item, tip, lines, started, fence)
+                stored, missing = self._store(item, tip, lines, started, received, fence)
             except _ClosingTaken:
                 continue
             quotes += stored
@@ -174,6 +179,7 @@ class BestBookCollector:
         tip: datetime,
         lines: BestBookLines,
         started: datetime,
+        received: datetime,
         fence: Callable[[Connection], None],
     ) -> tuple[int, int]:
         """Store one game's lines; raises ``_ClosingTaken``, storing nothing,
@@ -205,7 +211,7 @@ class BestBookCollector:
             odds_event_id=item.event.event_id,
             game_id=item.game_id,
             started_at=started,
-            completed_at=self.clock(),
+            completed_at=received,
             cost=None,
             remaining=None,
             is_closing=False,

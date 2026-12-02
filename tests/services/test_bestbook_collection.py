@@ -55,9 +55,15 @@ class Session:
         self.events = FakeResponse(200, events)
         self.lines = FakeResponse(200, lines)
         self.urls = []
+        #: Called while a request is "in flight", to move a test clock.
+        self.on_events = None
+        self.on_lines = None
 
     def get(self, url, *, params=None, headers=None, timeout=None):
         self.urls.append(url)
+        hook = self.on_lines if url.endswith("/lines") else self.on_events
+        if hook is not None:
+            hook()
         return self.lines if url.endswith("/lines") else self.events
 
 
@@ -326,6 +332,41 @@ def test_a_bestbook_poll_never_replaces_a_taken_closing_snapshot(tmp_path):
     assert [
         row["completed_at"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"].startswith("nba:")
     ] == [datetime(2026, 10, 22, 0, 12)]
+
+
+def _bestbook_polls(world):
+    return [row for row in _rows(world, OddsApiPoll) if row["odds_event_id"].startswith("nba:")]
+
+
+TIP_MINUS_10M30S = datetime(2026, 10, 22, 0, 19, 30, tzinfo=UTC)  # the final window
+TIP_MINUS_9M30S = datetime(2026, 10, 22, 0, 20, 30, tzinfo=UTC)  # the closing window
+
+
+def test_a_game_whose_closing_window_opens_during_discovery_is_never_requested(tmp_path):
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_10M30S])
+    session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    session.on_events = lambda: world.clock.__setitem__(0, TIP_MINUS_9M30S)
+    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+
+    coordinator.run()
+
+    assert session.urls == ["https://api.bestbook.app/v1/events"]
+    assert (_bestbook_polls(world), _lebron_points_latest(world)) == ([], [])
+
+
+def test_lines_answered_after_the_closing_window_opens_are_never_stored(tmp_path):
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_10M30S])
+    session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    session.on_lines = lambda: world.clock.__setitem__(0, TIP_MINUS_9M30S)
+    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+
+    coordinator.run()
+
+    assert session.urls == [
+        "https://api.bestbook.app/v1/events",
+        "https://api.bestbook.app/v1/events/nba:2026-10-21-LAL-DEN/lines",
+    ]
+    assert (_bestbook_polls(world), _lebron_points_latest(world)) == ([], [])
 
 
 # -- without a key nothing changes ---------------------------------------------------
