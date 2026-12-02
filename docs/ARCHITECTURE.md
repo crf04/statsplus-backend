@@ -5127,8 +5127,11 @@ converges, and a change of source logs one line (a fallback reaches Sentry).
 The `night` poll, the `closing` snapshot and the historical backfill stay on
 the Odds API whatever BestBook's health: the closing poll covers all six books
 in one response, which keeps exactly one closing poll per game for
-`applicable_closing_polls`, and BestBook stops polling when the closing window
-opens, so the snapshot is the last write. While BestBook is healthy Caesars
+`applicable_closing_polls`. BestBook times its windows from the game's
+scheduled tip, as the closing snapshot is, never from its own listed start, and
+stops polling when the closing window opens; its write transaction also
+refuses a game whose closing poll exists (for a tip within an hour of the
+scheduled one), so the snapshot is the last write. While BestBook is healthy Caesars
 therefore refreshes only at the night and closing polls. BestBook runs only
 for `ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
 Odds API beat above. The key is sent only in an `Authorization: Bearer`

@@ -18,7 +18,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import insert, select, update
@@ -26,7 +26,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
 from app.domain.utc import assume_utc
-from app.models.sportsbook_odds import OddsApiQuotaState
+from app.models.sportsbook_odds import OddsApiPoll, OddsApiQuotaState
 from app.providers.bestbook import SERVED_BOOKS, BestBookClient, BestBookError, BestBookLines
 from app.services.odds_identity import MappedEvent, OddsEventMapper, RosterNameResolver
 from app.services.odds_schedule import LineSource, bestbook_due, line_source
@@ -34,6 +34,14 @@ from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteStore
 
 PROVIDER = "bestbook"
 STATE_KEY = "bestbook"
+#: A closing poll closes the game for a scheduled tip this close to the one it
+#: was taken against, as in ``OddsCollectionCoordinator._upcoming``; a
+#: postponement moves the tip further and reopens the game.
+CLOSING_TIP_TOLERANCE = timedelta(hours=1)
+
+
+class _ClosingTaken(Exception):
+    """The game's closing snapshot exists, so its latest rows are final."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +128,11 @@ class BestBookCollector:
         calls = quotes = unresolved = omitted = 0
         status, reason = "no_work", "nothing_due"
         for item in mapped:
-            tip = item.event.commence_time
+            # The scheduled tip, as the Odds API's closing snapshot is timed;
+            # BestBook's own start can differ by minutes.
+            if item.scheduled_at is None:
+                continue
+            tip = assume_utc(item.scheduled_at)
             if not bestbook_due(tip, now):
                 continue
             renew()
@@ -139,7 +151,10 @@ class BestBookCollector:
             calls += 1
             if not lines.live:
                 return BestBookOutcome("failed", "not_live", calls, quotes, unresolved, omitted)
-            stored, missing = self._store(item, lines, started, fence)
+            try:
+                stored, missing = self._store(item, tip, lines, started, fence)
+            except _ClosingTaken:
+                continue
             quotes += stored
             unresolved += missing
             omitted += lines.parsed.no_main_line_omitted + lines.parsed.multi_line_omitted
@@ -156,10 +171,19 @@ class BestBookCollector:
     def _store(
         self,
         item: MappedEvent,
+        tip: datetime,
         lines: BestBookLines,
         started: datetime,
         fence: Callable[[Connection], None],
     ) -> tuple[int, int]:
+        """Store one game's lines; raises ``_ClosingTaken``, storing nothing,
+        when its closing snapshot exists by the time the write commits."""
+
+        def guarded(connection: Connection) -> None:
+            fence(connection)
+            if _closing_taken(connection, item.game_id, tip):
+                raise _ClosingTaken()
+
         parsed = lines.parsed
         resolved = self._resolve(item, {quote.player_name for quote in parsed.quotes}, lines)
         quotes = [
@@ -193,7 +217,7 @@ class BestBookCollector:
             commence_time=item.event.commence_time,
             replace_latest=populated,
             books=SERVED_BOOKS,
-            fence=fence,
+            fence=guarded,
         )
         return len(quotes), missing
 
@@ -264,6 +288,21 @@ class BestBookCollector:
                 except IntegrityError:
                     pass
             connection.execute(update(table).where(table.c.state_key == STATE_KEY).values(**values))
+
+
+def _closing_taken(connection: Connection, game_id: str, tip: datetime) -> bool:
+    polls = OddsApiPoll.__table__
+    taken = connection.execute(
+        select(polls.c.commence_time).where(
+            polls.c.canonical_game_id == game_id,
+            polls.c.is_closing.is_(True),
+            polls.c.outcome.in_(("complete", "empty")),
+        )
+    ).scalars()
+    return any(
+        commence is not None and abs(assume_utc(commence) - tip) <= CLOSING_TIP_TOLERANCE
+        for commence in taken
+    )
 
 
 __all__ = ["PROVIDER", "STATE_KEY", "BestBookCollector", "BestBookOutcome"]

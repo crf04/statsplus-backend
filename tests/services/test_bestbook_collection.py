@@ -24,6 +24,7 @@ from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteReader,
 from tests.support.odds_world import (
     ATHLETES,
     EVENT_ID,
+    LEBRON,
     NOW,
     SEASON,
     FakeClient,
@@ -31,6 +32,7 @@ from tests.support.odds_world import (
     build_world,
     event_row,
 )
+from tests.support.odds_world import load as load_odds_api
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "bestbook"
 SECRET = "bb-fake-key-0a1b2c3d4e5f60718293a4b5c6d7e8f9"
@@ -178,6 +180,7 @@ LAL_DEN_EVENTS = {
     "live": True,
 }
 NOTHING_POSTED = {"lines": [], "live": True}
+ODDS_API_EVENTS = load_odds_api("events")[:1]
 
 
 def _break(session, failure):
@@ -253,6 +256,76 @@ def test_the_closing_snapshot_stays_with_the_odds_api_while_bestbook_is_healthy(
     assert [row["is_closing"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"] == EVENT_ID] == [
         True
     ]
+
+
+def _lebron_points(line, over=-110, under=-110):
+    return {
+        "live": True,
+        "lines": [
+            {
+                "type": "player_points",
+                "period": "full",
+                "player": {"name": "LeBron James", "team": "LAL"},
+                "line": line,
+                "prices": [
+                    {"book": "dk", "side": "yes", "american": over},
+                    {"book": "dk", "side": "no", "american": under},
+                ],
+            }
+        ],
+    }
+
+
+def _lebron_points_latest(world):
+    return sorted(
+        (row["book"], float(row["line"]), row["is_closing"])
+        for row in _rows(world, SportsbookPropLatest)
+        if row["canonical_player_id"] == LEBRON and row["market_category"] == "PTS"
+    )
+
+
+ODDS_API_CLOSING = [
+    ("betmgm", 28.5, True),
+    ("draftkings", 27.5, True),
+    ("fanduel", 27.5, True),
+    ("williamhill_us", 27.5, True),
+]
+
+
+def test_bestbook_stops_at_the_scheduled_tips_closing_window_whatever_its_own_start(tmp_path):
+    # BestBook lists the game ten minutes after the scheduled 00:30 UTC tip.
+    world = build_world(tmp_path)
+    late_start = {"events": [{**LAL_DEN_EVENTS["events"][0], "start": "2026-10-22T00:40:00Z"}], "live": True}
+    session = Session(late_start, _lebron_points(30.5))
+    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+
+    for minute in (22, 27):  # tip-8 and tip-3 by the schedule; final window by BestBook's start
+        world.clock[0] = datetime(2026, 10, 22, 0, minute, tzinfo=UTC)
+        coordinator.run()
+
+    assert [url for url in session.urls if url.endswith("/lines")] == []
+    assert _lebron_points_latest(world) == ODDS_API_CLOSING
+
+
+def test_a_bestbook_poll_never_replaces_a_taken_closing_snapshot(tmp_path):
+    # The Odds API dates the game ten minutes before the scheduled 00:30 UTC
+    # tip, so its closing snapshot (00:10-00:15) lands inside BestBook's final window.
+    world = build_world(tmp_path)
+    early = [{**ODDS_API_EVENTS[0], "commence_time": "2026-10-22T00:20:00Z"}]
+    session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    coordinator = world.coordinator(FakeClient(events=early), bestbook=world.bestbook_collector(session))
+
+    world.clock[0] = datetime(2026, 10, 22, 0, 12, tzinfo=UTC)
+    coordinator.run()
+    assert _lebron_points_latest(world) == ODDS_API_CLOSING
+
+    world.clock[0] = datetime(2026, 10, 22, 0, 17, tzinfo=UTC)
+    coordinator.run()
+
+    assert _lebron_points_latest(world) == ODDS_API_CLOSING
+    assert [
+        row["completed_at"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"].startswith("nba:")
+    ] == [datetime(2026, 10, 22, 0, 12)]
 
 
 # -- without a key nothing changes ---------------------------------------------------
