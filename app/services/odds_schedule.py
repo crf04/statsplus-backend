@@ -51,7 +51,7 @@ _TIER_ORDER = (Tier.NORMAL, Tier.DEGRADED, Tier.CLOSING, Tier.HALTED)
 
 
 class LineSource(str, Enum):
-    """Who polls the windows BestBook can serve."""
+    """Who polls the five books in the windows BestBook can serve."""
 
     BESTBOOK = "bestbook"
     ODDS_API = "odds_api"
@@ -85,8 +85,8 @@ class Window:
     #: One populated (paid) poll ends the window for the game; empty answers
     #: are free and repeat at the cadence.
     once: bool = False
-    #: BestBook polls this window every beat, and the Odds API skips it while
-    #: BestBook is healthy.
+    #: BestBook polls this window every beat, and while it is healthy the
+    #: Odds API polls it for the books BestBook does not serve.
     bestbook: bool = False
 
 
@@ -333,13 +333,11 @@ def plan_cycle(
     tier_evaluated_at: datetime | None,
     remaining: int | None,
     reserve: int,
-    source: LineSource = LineSource.ODDS_API,
 ) -> CyclePlan:
     """Decide which paid calls this beat makes.
 
     Closing snapshots go first and may spend the reserve; other polls may
-    not.  No call is planned at or after tip, nor in a window BestBook serves
-    while it is the ``source``.
+    not.  No call is planned at or after tip.
     """
 
     needs = budget_needs(now, upcoming)
@@ -359,8 +357,6 @@ def plan_cycle(
         span = None if event.closing_done else window_at(event.commence_time, now)
         cadence = None if span is None else span.window.cadence.get(tier)
         if cadence is None or _populated_in(span, event.last_populated_at):
-            continue
-        if span.window.bestbook and source is LineSource.BESTBOOK:
             continue
         # A slot is served by any poll from CADENCE_SLACK before it, so each
         # slot is polled once however the beats drift.

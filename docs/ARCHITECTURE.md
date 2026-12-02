@@ -5042,7 +5042,8 @@ beat (every 5 min, its own Railway cron service: scripts/collect_odds.py)
     → line_source(): "bestbook" while that success is at most 15 min old
   → GET /events for the next 36h (free) → EventResolver → canonical game
   → plan_cycle: tier + due calls from poll history and odds_api_quota_state
-  → GET /events/{id}/odds (5 credits when props exist; empty responses are free)
+  → GET /events/{id}/odds (5 credits when props exist; empty responses are free;
+    day and final polls name bookmakers=williamhill_us while BestBook is healthy)
   → roster-scoped AthleteResolver (provider "oddsapi", ids "name:<folded>")
   → one transaction: odds_api_polls + sportsbook_prop_quotes (history, only on
     change, plus every closing snapshot) + sportsbook_prop_latest
@@ -5114,14 +5115,20 @@ markets are read, and a response with `live: false` stores nothing.
 `app/services/bestbook_collection.py` polls every game in the `day` or `final`
 window on every beat, before the Odds API plans, under the same lease and
 fence. A BestBook poll removes stale latest rows of its five books only, so
-Caesars (`williamhill_us`) stays as the Odds API last wrote it.
+Caesars (`williamhill_us`) stays as the Odds API last wrote it, and the Odds
+API's Caesars-only polls below remove Caesars rows only.
 
 BestBook's health is one persisted fact, the completion of its last beat that
 listed events and fetched every due game with `live: true` (row `bestbook` of
 `odds_api_quota_state`, `observed_at`). `odds_schedule.line_source` reads it:
-within 15 minutes BestBook is the source and `plan_cycle` skips the `day` and
-`final` windows; older (a 401, a 404 or 5xx on any due game, `live: false` or a
-crash for over 15 minutes) the Odds API cadence above resumes until BestBook answers again. Each
+within 15 minutes BestBook is the source of its five books, and the Odds API's
+`day` and `final` polls, still planned by the same tiers and credit guard,
+name `bookmakers=williamhill_us` so the response holds Caesars alone (the
+vendor bills up to ten named books as one region, so a call still costs one
+credit per market); older (a 401, a 404 or 5xx on any due game, `live: false`
+or a crash for over 15 minutes) those polls ask for all six books again until
+BestBook answers. A Caesars-only poll serves its cadence slot, so after a
+fallback the next slot polls every book. Each
 beat re-derives the source from that row and the clock, so a crash anywhere
 converges, and a change of source logs one line (a fallback reaches Sentry).
 The `night` poll, the `closing` snapshot and the historical backfill stay on
@@ -5131,10 +5138,8 @@ in one response, which keeps exactly one closing poll per game for
 scheduled tip, as the closing snapshot is, never from its own listed start. It
 checks the window again before each lines request and when the response
 arrives, dropping lines answered once the closing window opened; its write
-transaction also
-refuses a game whose closing poll exists (for a tip within an hour of the
-scheduled one), so the snapshot is the last write. While BestBook is healthy Caesars
-therefore refreshes only at the night and closing polls. BestBook runs only
+transaction also refuses a game whose closing poll exists (for a tip within an
+hour of the scheduled one), so the snapshot is the last write. BestBook runs only
 for `ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
 Odds API beat above. The key is sent only in an `Authorization: Bearer`
 header, never in a URL; errors carry the endpoint path and a closed reason, a

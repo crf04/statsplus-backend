@@ -31,9 +31,10 @@ from app.config.settings import OddsApiSettings
 from app.errors import redact_public_value
 from app.models.projection_collection import ProjectionCollectionLease
 from app.models.sportsbook_odds import OddsApiPoll, OddsApiQuotaState
-from app.providers.bestbook import BestBookClient
+from app.providers.bestbook import SERVED_BOOKS, BestBookClient
 from app.providers.dfs import NBAMarketQuery
 from app.providers.odds_api import (
+    BOOK_ALLOWLIST,
     DFS_REGION,
     SPORTSBOOK_REGION,
     OddsApiClient,
@@ -82,6 +83,9 @@ STORAGE_BACKOFF = BACKOFF_MAX
 #: ``odds_api_polls.failure_reason`` of a ``complete`` poll whose quotes have
 #: not (yet) been stored; cleared once they have.
 UNPUBLISHED = "unpublished"
+#: What the Odds API's day and final polls ask for while BestBook serves its
+#: five books: Caesars (crf04/statsplus#530, decision 4).
+ODDS_API_ONLY_BOOKS = BOOK_ALLOWLIST - SERVED_BOOKS
 _QUOTA_WARN_FRACTION = 0.25
 _QUOTA_ALERT_FRACTION = 0.10
 
@@ -296,7 +300,6 @@ class OddsCollectionCoordinator:
             tier_evaluated_at=_utc(state["tier_evaluated_at"]),
             remaining=state["remaining"],
             reserve=self.settings.reserve_credits,
-            source=source,
         )
         self._save_tier(state, plan.tier, plan.tier_evaluated_at, now)
         if plan.tier.value != state["tier"]:
@@ -330,12 +333,15 @@ class OddsCollectionCoordinator:
                 continue
             # The guard reads the quota as of the previous response (and any
             # shared-key spend it revealed) before every paid call.
+            # While BestBook serves its five books, the day and final polls
+            # ask for the rest alone, and store and remove only theirs.
+            books = ODDS_API_ONLY_BOOKS if source is LineSource.BESTBOOK and span.window.bestbook else None
             floor = 1 if call.kind == "closing" else max(self.settings.reserve_credits, 1)
             if remaining is not None and remaining - CALL_COST < floor:
                 status, reason = "partial", "quota_floor"
                 continue
             try:
-                result = self.client.event_odds(call.odds_event_id)
+                result = self.client.event_odds(call.odds_event_id, bookmakers=books)
             except OddsApiError as error:
                 self.store.record_unstored_poll(
                     odds_event_id=call.odds_event_id,
@@ -446,6 +452,7 @@ class OddsCollectionCoordinator:
                             is_closing=call.kind == "closing",
                             quotes=quotes,
                             unresolved_count=unresolved_names,
+                            books=books,
                             fence=self._assert_lease,
                         )
                     else:

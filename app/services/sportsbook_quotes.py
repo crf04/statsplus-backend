@@ -87,7 +87,8 @@ class SportsbookQuoteStore:
         every quote was omitted -- unless ``replace_latest`` is false, which
         a caller uses for an upstream-empty response that only says props are
         not posted yet.  ``books`` limits that removal to the books a source
-        serves, so a BestBook poll leaves the Odds API's Caesars rows alone.
+        serves, so a BestBook poll leaves the Odds API's Caesars rows alone and a
+        Caesars-only Odds API poll leaves BestBook's.
         ``fence`` runs first inside the transaction and raises when the
         caller's lease is gone, so a stale worker commits nothing.
         """
@@ -123,6 +124,7 @@ class SportsbookQuoteStore:
         is_closing: bool,
         quotes: Sequence[ResolvedQuote],
         unresolved_count: int,
+        books: frozenset[str] | None = None,
         fence: Callable[[Connection], None] | None = None,
     ) -> PollWrite:
         """Attach a response's quotes to its write-ahead poll in one transaction.
@@ -130,7 +132,7 @@ class SportsbookQuoteStore:
         The collector records a paid poll with :meth:`record_unstored_poll`
         before anything else can fail; this settles that row's counts and
         stores the quotes, observed at the poll's ``completed_at``, under the
-        same omission rule as :meth:`record_poll`.
+        same omission rule, ``books`` included, as :meth:`record_poll`.
         """
 
         table = OddsApiPoll.__table__
@@ -143,7 +145,9 @@ class SportsbookQuoteStore:
                 .values(quote_count=len(quotes), unresolved_count=unresolved_count, failure_reason=None)
                 .returning(table.c.completed_at)
             ).scalar_one()
-            return _store_quotes(connection, poll_id, game_id, assume_utc(completed_at), is_closing, quotes)
+            return _store_quotes(
+                connection, poll_id, game_id, assume_utc(completed_at), is_closing, quotes, books
+            )
 
     def record_unstored_poll(
         self,

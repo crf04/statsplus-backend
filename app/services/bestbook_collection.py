@@ -4,7 +4,7 @@ Every beat lists BestBook's NBA events, maps them to canonical games, and
 stores the main lines of each game in the day or final window, under the
 Odds API's book keys and through the same store.  The odds coordinator runs
 this first, under its own lease, and then asks ``line_source`` whether the
-Odds API must cover those windows itself.
+Odds API's polls in those windows cover every book or Caesars alone.
 
 BestBook's health is one persisted fact: when it last answered a whole beat
 live (row ``bestbook`` of ``odds_api_quota_state``, column ``observed_at``).

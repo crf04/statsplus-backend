@@ -121,6 +121,8 @@ class FakeClient:
         self.odds_by_event = dict(odds_by_event or {})
         self.remaining = remaining
         self.event_calls: list[str] = []
+        #: The ``bookmakers`` scope of each ``event_odds`` call (``None``: the region).
+        self.bookmakers: list[frozenset[str] | None] = []
         self.list_calls = 0
         self.error: OddsApiError | None = None
         self.odds_error: OddsApiError | None = None
@@ -139,14 +141,18 @@ class FakeClient:
             self.on_list()
         return result
 
-    def event_odds(self, event_id):
+    def event_odds(self, event_id, *, bookmakers=None):
         self.event_calls.append(event_id)
+        self.bookmakers.append(bookmakers)
         if self.odds_error is not None:
             raise self.odds_error
         # The recorded body is the Lakers game's; any other event is empty.
         body = self.odds_by_event.get(
             event_id, self.odds if event_id == EVENT_ID else load("event_odds_empty")
         )
+        if bookmakers is not None:
+            # As the vendor does: only the named books come back.
+            body = {**body, "bookmakers": [b for b in body["bookmakers"] if b["key"] in bookmakers]}
         parsed = parse_event_odds(body, allowlist=REGION_ALLOWLISTS[self.regions])
         # The vendor charges for the markets a response carries, whichever
         # of its bookmakers the allowlist then keeps.

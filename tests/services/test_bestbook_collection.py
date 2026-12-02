@@ -170,7 +170,7 @@ def test_a_bestbook_poll_replaces_only_its_own_five_books(december):
     }
 
 
-# -- the Odds API steps aside while BestBook is healthy -------------------------
+# -- the Odds API keeps only Caesars while BestBook is healthy -------------------
 
 LAL_DEN_EVENTS = {
     "events": [
@@ -186,6 +186,7 @@ LAL_DEN_EVENTS = {
     "live": True,
 }
 NOTHING_POSTED = {"lines": [], "live": True}
+CAESARS = frozenset({"williamhill_us"})
 ODDS_API_EVENTS = load_odds_api("events")[:1]
 
 
@@ -228,26 +229,38 @@ def test_the_odds_api_day_polls_resume_after_fifteen_failing_minutes_and_stop_on
         world.clock[0] = NOW + timedelta(minutes=minutes)
         return coordinator.run()
 
-    # 11:00 ET, the day window: BestBook answers, the Odds API stays idle.
+    # 11:00 ET, the day window: BestBook answers, and the Odds API's hourly
+    # day poll asks for Caesars alone.
     assert beat(0).source == "bestbook"
-    assert odds_api.event_calls == []
+    assert odds_api.bookmakers == [CAESARS]
 
     _break(session, failure)
     assert [beat(minutes).source for minutes in (5, 10, 15)] == ["bestbook"] * 3
-    assert odds_api.event_calls == []
-
     fell_back = beat(20)
-    assert (fell_back.source, fell_back.calls) == ("odds_api", 1)
-    assert odds_api.event_calls == [EVENT_ID]
+    assert fell_back.source == "odds_api"
     assert notes[-1][0] == logging.WARNING
     assert notes[-1][1].endswith("sportsbook day lines now from odds_api")
+    # 12:00 ET: the next hourly slot asks for every book.
+    assert (beat(60).source, odds_api.bookmakers) == ("odds_api", [CAESARS, None])
 
     _heal(session)
-    assert beat(25).source == "bestbook"
-    # 12:20 ET: the Odds API's next hourly day slot is due, and skipped.
-    recovered = beat(80)
-    assert (recovered.source, recovered.calls) == ("bestbook", 0)
-    assert odds_api.event_calls == [EVENT_ID]
+    assert beat(65).source == "bestbook"
+    # 13:00 ET: Caesars alone again.
+    recovered = beat(120)
+    assert (recovered.source, recovered.calls) == ("bestbook", 1)
+    assert odds_api.bookmakers == [CAESARS, None, CAESARS]
+    assert odds_api.event_calls == [EVENT_ID] * 3
+
+
+def test_a_healthy_beat_refreshes_caesars_from_the_odds_api_beside_bestbooks_books(tmp_path):
+    world = build_world(tmp_path)
+    session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    odds_api = FakeClient()
+
+    result = world.coordinator(odds_api, bestbook=world.bestbook_collector(session)).run()
+
+    assert (result.source, result.calls, odds_api.bookmakers) == ("bestbook", 1, [CAESARS])
+    assert _lebron_points_latest(world) == [("draftkings", 30.5, False), ("williamhill_us", 27.5, False)]
 
 
 def test_the_closing_snapshot_stays_with_the_odds_api_while_bestbook_is_healthy(tmp_path):
@@ -263,10 +276,12 @@ def test_the_closing_snapshot_stays_with_the_odds_api_while_bestbook_is_healthy(
     closing = coordinator.run()
 
     assert (closing.source, closing.calls) == ("bestbook", 1)
-    assert odds_api.event_calls == [EVENT_ID]
+    # The final window's poll was Caesars alone; the closing one takes every book.
+    assert odds_api.bookmakers == [CAESARS, None]
     assert sum(url.endswith("/lines") for url in session.urls) == lines_calls == 1
     assert [row["is_closing"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"] == EVENT_ID] == [
-        True
+        False,
+        True,
     ]
 
 
@@ -413,7 +428,7 @@ def test_without_a_bestbook_key_the_odds_api_polls_the_day_as_before(tmp_path, m
     assert [row["state_key"] for row in _rows(world, OddsApiQuotaState)] == ["odds"]
 
 
-def test_with_a_bestbook_key_the_same_beat_leaves_the_day_to_bestbook(tmp_path, monkeypatch):
+def test_with_a_bestbook_key_the_same_beat_leaves_only_caesars_to_the_odds_api(tmp_path, monkeypatch):
     sent = []
 
     def bestbook(self, url, **kwargs):
@@ -431,8 +446,8 @@ def test_with_a_bestbook_key_the_same_beat_leaves_the_day_to_bestbook(tmp_path, 
 
     result = coordinator.run()
 
-    assert (result.calls, result.source, result.bestbook) == (0, "bestbook", "complete:collected")
-    assert odds_api.event_calls == []
+    assert (result.calls, result.source, result.bestbook) == (1, "bestbook", "complete:collected")
+    assert (odds_api.event_calls, odds_api.bookmakers) == ([EVENT_ID], [CAESARS])
     assert sent == [
         ("https://api.bestbook.app/v1/events", {"Authorization": f"Bearer {SECRET}"}),
         (
