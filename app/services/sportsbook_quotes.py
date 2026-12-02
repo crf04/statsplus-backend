@@ -76,6 +76,7 @@ class SportsbookQuoteStore:
         outcome: str = "complete",
         commence_time: datetime | None = None,
         replace_latest: bool = True,
+        books: frozenset[str] | None = None,
         fence: Callable[[Connection], None] | None = None,
     ) -> PollWrite:
         """Store one successful response in a single transaction.
@@ -85,9 +86,10 @@ class SportsbookQuoteStore:
         removed (section 4's latest-poll omission rule) -- including when
         every quote was omitted -- unless ``replace_latest`` is false, which
         a caller uses for an upstream-empty response that only says props are
-        not posted yet.  ``fence`` runs first inside the transaction and
-        raises when the caller's lease is gone, so a stale worker commits
-        nothing.
+        not posted yet.  ``books`` limits that removal to the books a source
+        serves, so a BestBook poll leaves the Odds API's Caesars rows alone.
+        ``fence`` runs first inside the transaction and raises when the
+        caller's lease is gone, so a stale worker commits nothing.
         """
 
         observed_at = assume_utc(completed_at)
@@ -111,7 +113,7 @@ class SportsbookQuoteStore:
             ).inserted_primary_key[0]
             if not quotes and not replace_latest:
                 return PollWrite(int(poll_id), 0, 0, 0)
-            return _store_quotes(connection, int(poll_id), game_id, observed_at, is_closing, quotes)
+            return _store_quotes(connection, int(poll_id), game_id, observed_at, is_closing, quotes, books)
 
     def publish_poll(
         self,
@@ -223,9 +225,11 @@ def _store_quotes(
     observed_at: datetime,
     is_closing: bool,
     quotes: Sequence[ResolvedQuote],
+    books: frozenset[str] | None = None,
 ) -> PollWrite:
     """Write one poll's quotes: a history row when a quote changed (or closes),
-    every latest row, and removal of the latest rows the poll no longer carries."""
+    every latest row, and removal of the latest rows of ``books`` (every book
+    when ``None``) the poll no longer carries."""
 
     latest = SportsbookPropLatest.__table__
     history = SportsbookPropQuote.__table__
@@ -288,7 +292,7 @@ def _store_quotes(
         latest_writes += 1
     if history_rows:
         connection.execute(insert(history), history_rows)
-    stale = [key for key in existing if key not in seen]
+    stale = [key for key in existing if key not in seen and (books is None or key[2] in books)]
     for player_id, category, book in stale:
         connection.execute(
             delete(latest).where(
