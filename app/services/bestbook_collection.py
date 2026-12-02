@@ -48,7 +48,9 @@ class _ClosingTaken(Exception):
 class BestBookOutcome:
     """Bounded, operator-safe summary of BestBook's part of one beat."""
 
-    status: str  # complete | partial | no_work | failed
+    #: complete | no_work | partial (a due game's lines failed, the others
+    #: were fetched) | failed.  Only complete and no_work are healthy.
+    status: str
     reason: str
     calls: int = 0
     quotes: int = 0
@@ -56,6 +58,12 @@ class BestBookOutcome:
     omitted_groups: int = 0
     #: Who polls the day and final windows after this beat.
     source: LineSource = LineSource.ODDS_API
+
+    @property
+    def healthy(self) -> bool:
+        """Events were listed live and every due game's lines answered live."""
+
+        return self.status in ("complete", "no_work")
 
 
 class BestBookCollector:
@@ -94,7 +102,7 @@ class BestBookCollector:
         previous = self._state()
         collected = self._collect(now, fence, renew)
         success_at = previous["observed_at"] if previous else None
-        if collected.status != "failed":
+        if collected.healthy:
             success_at = self.clock()
         self._save(now, collected, success_at, previous, fence)
         source = line_source(success_at, now)
@@ -271,7 +279,7 @@ class BestBookCollector:
         previous: dict[str, Any] | None,
         fence: Callable[[Connection], None],
     ) -> None:
-        failed = collected.status == "failed"
+        failed = not collected.healthy
         failures = 0
         if failed:
             failures = 1 + (int(previous["consecutive_failures"] or 0) if previous else 0)

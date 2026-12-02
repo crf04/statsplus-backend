@@ -198,6 +198,10 @@ def _break(session, failure):
         session.events = FakeResponse(200, {**LAL_DEN_EVENTS, "live": False})
     elif failure == "lines_not_live":
         session.lines = FakeResponse(200, {**NOTHING_POSTED, "live": False})
+    elif failure == "lines_404":
+        session.lines = FakeResponse(404, {"error": "not found"})
+    elif failure == "lines_503":
+        session.lines = FakeResponse(503, None)
 
 
 def _heal(session):
@@ -205,7 +209,9 @@ def _heal(session):
     session.lines = FakeResponse(200, NOTHING_POSTED)
 
 
-@pytest.mark.parametrize("failure", ["events_401", "events_503", "events_not_live", "lines_not_live"])
+@pytest.mark.parametrize(
+    "failure", ["events_401", "events_503", "events_not_live", "lines_not_live", "lines_404", "lines_503"]
+)
 def test_the_odds_api_day_polls_resume_after_fifteen_failing_minutes_and_stop_on_recovery(tmp_path, failure):
     world = build_world(tmp_path)
     notes = []

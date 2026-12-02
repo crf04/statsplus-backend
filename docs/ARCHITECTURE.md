@@ -5120,8 +5120,8 @@ BestBook's health is one persisted fact, the completion of its last beat that
 listed events and fetched every due game with `live: true` (row `bestbook` of
 `odds_api_quota_state`, `observed_at`). `odds_schedule.line_source` reads it:
 within 15 minutes BestBook is the source and `plan_cycle` skips the `day` and
-`final` windows; older (a 401, a 5xx, `live: false` or a crash for over 15
-minutes) the Odds API cadence above resumes until BestBook answers again. Each
+`final` windows; older (a 401, a 404 or 5xx on any due game, `live: false` or a
+crash for over 15 minutes) the Odds API cadence above resumes until BestBook answers again. Each
 beat re-derives the source from that row and the clock, so a crash anywhere
 converges, and a change of source logs one line (a fallback reaches Sentry).
 The `night` poll, the `closing` snapshot and the historical backfill stay on
