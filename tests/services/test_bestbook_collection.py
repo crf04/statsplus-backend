@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import logging
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 import requests
 from sqlalchemy import select
@@ -23,10 +25,14 @@ from app.services.odds_collection import build_odds_collection, run_once
 from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteReader, SportsbookQuoteStore
 from tests.support.odds_world import (
     ATHLETES,
+    DEN,
     EVENT_ID,
+    GAME_ID,
+    LAL,
     LEBRON,
     NOW,
     SEASON,
+    TIP,
     FakeClient,
     FakeResponse,
     build_world,
@@ -368,6 +374,73 @@ def test_a_bestbook_poll_never_replaces_a_taken_closing_snapshot(tmp_path):
     assert [
         row["completed_at"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"].startswith("nba:")
     ] == [datetime(2026, 10, 22, 0, 12)]
+
+
+@pytest.mark.parametrize(
+    ("postponed_by", "expected"),
+    [
+        # Two hours later is a new tip: its closing snapshot is not taken yet.
+        (timedelta(hours=2), [("draftkings", 30.5, False)]),
+        # Thirty minutes is the same tip: the taken closing snapshot stands.
+        (timedelta(minutes=30), [("draftkings", 27.5, True)]),
+    ],
+)
+def test_a_postponed_games_closing_snapshot_holds_only_within_an_hour_of_the_new_tip(
+    tmp_path, postponed_by, expected
+):
+    world = build_world(tmp_path)
+    SportsbookQuoteStore(world.engine).record_poll(
+        odds_event_id="closing-at-the-old-tip",
+        game_id=GAME_ID,
+        started_at=TIP - timedelta(minutes=8),
+        completed_at=TIP - timedelta(minutes=8),
+        cost=8,
+        remaining=19000,
+        is_closing=True,
+        commence_time=TIP,
+        quotes=[ResolvedQuote(LEBRON, "PTS", "draftkings", 27.5, -110, -110, None)],
+    )
+    new_tip = TIP + postponed_by
+    world.clock[0] = TIP + timedelta(minutes=5)  # before the new tip's final window
+    world.catalog_service.repository.publish(
+        SEASON,
+        pd.DataFrame([event_row(GAME_ID, DEN, "Nuggets", "DEN", LAL, "Lakers", "LAL", new_tip)]),
+        world.clock[0],
+    )
+    events = deepcopy(LAL_DEN_EVENTS)
+    events["events"][0]["start"] = new_tip.isoformat()
+    session = Session(events, _lebron_points(30.5))
+
+    world.coordinator(FakeClient(events=[]), bestbook=world.bestbook_collector(session)).run()
+
+    assert _lebron_points_latest(world) == expected
+
+
+def test_a_caesars_poll_that_omits_a_line_removes_caesars_row_and_keeps_draftkings(tmp_path):
+    world = build_world(tmp_path)
+    odds_api = FakeClient()
+    coordinator = world.coordinator(
+        odds_api, bestbook=world.bestbook_collector(Session(LAL_DEN_EVENTS, _lebron_points(30.5)))
+    )
+    coordinator.run()
+    assert _lebron_points_latest(world) == [("draftkings", 30.5, False), ("williamhill_us", 27.5, False)]
+
+    odds_api.odds = deepcopy(odds_api.odds)
+    books = {book["key"]: book for book in odds_api.odds["bookmakers"]}
+    # Caesars now posts LeBron's rebounds and no longer his points.
+    books["williamhill_us"]["markets"] = [
+        market for market in books["draftkings"]["markets"] if market["key"] == "player_rebounds"
+    ]
+    world.clock[0] = NOW + timedelta(hours=1)
+    coordinator.run()
+
+    assert odds_api.bookmakers == [CAESARS, CAESARS]
+    assert _lebron_points_latest(world) == [("draftkings", 30.5, False)]
+    assert [
+        (row["book"], float(row["line"]))
+        for row in _rows(world, SportsbookPropLatest)
+        if row["canonical_player_id"] == LEBRON and row["market_category"] == "REB"
+    ] == [("williamhill_us", 7.5)]
 
 
 def _bestbook_polls(world):
