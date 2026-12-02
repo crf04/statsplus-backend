@@ -1,0 +1,36 @@
+{
+ "events": [
+  {
+   "away": {
+    "id": "DEN",
+    "name": "Denver Nuggets"
+   },
+   "date": "2026-12-02",
+   "home": {
+    "id": "PHI",
+    "name": "Philadelphia 76ers"
+   },
+   "id": "nba:2026-12-02-DEN-PHI",
+   "league": "nba",
+   "lines": 3348,
+   "start": "2026-12-03T00:10:00Z"
+  },
+  {
+   "away": {
+    "id": "MEM",
+    "name": "Memphis Grizzlies"
+   },
+   "date": "2026-12-02",
+   "home": {
+    "id": "DET",
+    "name": "Detroit Pistons"
+   },
+   "id": "nba:2026-12-02-MEM-DET",
+   "league": "nba",
+   "lines": 3366,
+   "start": "2026-12-03T00:10:00Z"
+  }
+ ],
+ "live": true,
+ "seq": 12493
+}

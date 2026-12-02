@@ -1,0 +1,4079 @@
+{
+ "event": {
+  "away": {
+   "id": "MEM",
+   "name": "Memphis Grizzlies"
+  },
+  "date": "2026-12-02",
+  "home": {
+   "id": "DET",
+   "name": "Detroit Pistons"
+  },
+  "id": "nba:2026-12-02-MEM-DET",
+  "league": "nba",
+  "lines": 3365,
+  "start": "2026-12-03T00:10:00Z"
+ },
+ "lines": [
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/13.5",
+   "line": 13.5,
+   "outcomes": [
+    {
+     "name": "Over 13.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 13.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -1800,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0556,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/13.5",
+     "prob": 0.9474,
+     "side": "yes",
+     "since": 1796230691278,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/14.5",
+   "line": 14.5,
+   "outcomes": [
+    {
+     "name": "Over 14.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 14.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -700,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.1429,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/14.5",
+     "prob": 0.875,
+     "side": "yes",
+     "since": 1796232093196,
+     "size": null
+    },
+    {
+     "american": -1200,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0833,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/14.5",
+     "prob": 0.9231,
+     "side": "yes",
+     "since": 1796230691278,
+     "size": null
+    },
+    {
+     "american": -620,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.1613,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/14.5",
+     "prob": 0.8611,
+     "side": "yes",
+     "since": 1796231234003,
+     "size": null
+    },
+    {
+     "american": -590,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.1695,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/14.5",
+     "prob": 0.8551,
+     "side": "yes",
+     "since": 1796232109242,
+     "size": null
+    },
+    {
+     "american": -625,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.16,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/14.5",
+     "prob": 0.8621,
+     "side": "yes",
+     "since": 1796231619004,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/15.5",
+   "line": 15.5,
+   "outcomes": [
+    {
+     "name": "Over 15.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 15.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -800,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.125,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/15.5",
+     "prob": 0.8889,
+     "side": "yes",
+     "since": 1796231249895,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/16.5",
+   "line": 16.5,
+   "outcomes": [
+    {
+     "name": "Over 16.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 16.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -575,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.1739,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/16.5",
+     "prob": 0.8519,
+     "side": "yes",
+     "since": 1796230152208,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/17.5",
+   "line": 17.5,
+   "outcomes": [
+    {
+     "name": "Over 17.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 17.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -425,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.2353,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/17.5",
+     "prob": 0.8095,
+     "side": "yes",
+     "since": 1796231543691,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/18.5",
+   "line": 18.5,
+   "outcomes": [
+    {
+     "name": "Over 18.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 18.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -300,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.3333,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/18.5",
+     "prob": 0.75,
+     "side": "yes",
+     "since": 1796230052473,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/19.5",
+   "line": 19.5,
+   "outcomes": [
+    {
+     "name": "Over 19.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 19.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -194,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.5155,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/19.5",
+     "prob": 0.6599,
+     "side": "yes",
+     "since": 1796232092479,
+     "size": null
+    },
+    {
+     "american": -230,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.4348,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/19.5",
+     "prob": 0.697,
+     "side": "yes",
+     "since": 1796230691278,
+     "size": null
+    },
+    {
+     "american": -180,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.5556,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/19.5",
+     "prob": 0.6429,
+     "side": "yes",
+     "since": 1796231234025,
+     "size": null
+    },
+    {
+     "american": -167,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.5988,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/19.5",
+     "prob": 0.6255,
+     "side": "yes",
+     "since": 1796232475166,
+     "size": null
+    },
+    {
+     "american": -160,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.625,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/19.5",
+     "prob": 0.6154,
+     "side": "yes",
+     "since": 1796231619003,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/20.5",
+   "line": 20.5,
+   "outcomes": [
+    {
+     "name": "Over 20.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 20.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -170,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.5882,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/20.5",
+     "prob": 0.6296,
+     "side": "yes",
+     "since": 1796230052473,
+     "size": null
+    },
+    {
+     "american": -125,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.8,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/20.5",
+     "prob": 0.5556,
+     "side": "yes",
+     "since": 1796231619007,
+     "size": null
+    },
+    {
+     "american": -105,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.9524,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/20.5",
+     "prob": 0.5122,
+     "side": "no",
+     "since": 1796231619007,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/21.5",
+   "line": 21.5,
+   "outcomes": [
+    {
+     "name": "Over 21.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 21.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -135,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.7407,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/21.5",
+     "prob": 0.5745,
+     "side": "yes",
+     "since": 1796231433869,
+     "size": null
+    },
+    {
+     "american": -117,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.8547,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/21.5",
+     "prob": 0.5392,
+     "side": "yes",
+     "since": 1796230106604,
+     "size": null
+    },
+    {
+     "american": -113,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.885,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/21.5",
+     "prob": 0.5305,
+     "side": "no",
+     "since": 1796230106664,
+     "size": null
+    },
+    {
+     "american": -110,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.9091,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/21.5",
+     "prob": 0.5238,
+     "side": "yes",
+     "since": 1796232583159,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/22.5",
+   "line": 22.5,
+   "outcomes": [
+    {
+     "name": "Over 22.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 22.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 100,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/22.5",
+     "prob": 0.5,
+     "side": "yes",
+     "since": 1796230691278,
+     "size": null
+    },
+    {
+     "american": -135,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.7407,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/22.5",
+     "prob": 0.5745,
+     "side": "no",
+     "since": 1796231544326,
+     "size": null
+    },
+    {
+     "american": -102,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.9804,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/22.5",
+     "prob": 0.505,
+     "side": "yes",
+     "since": 1796232092443,
+     "size": null
+    },
+    {
+     "american": -128,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.7813,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/22.5",
+     "prob": 0.5614,
+     "side": "no",
+     "since": 1796232092443,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/23.5",
+   "line": 23.5,
+   "outcomes": [
+    {
+     "name": "Over 23.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 23.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 120,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.2,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/23.5",
+     "prob": 0.4545,
+     "side": "yes",
+     "since": 1796231543691,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/24.5",
+   "line": 24.5,
+   "outcomes": [
+    {
+     "name": "Over 24.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 24.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 140,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 2.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/24.5",
+     "prob": 0.4167,
+     "side": "yes",
+     "since": 1796232092471,
+     "size": null
+    },
+    {
+     "american": 150,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.5,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/24.5",
+     "prob": 0.4,
+     "side": "yes",
+     "since": 1796231649941,
+     "size": null
+    },
+    {
+     "american": 158,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 2.58,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/24.5",
+     "prob": 0.3876,
+     "side": "yes",
+     "since": 1796231234003,
+     "size": null
+    },
+    {
+     "american": 165,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 2.65,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/24.5",
+     "prob": 0.3774,
+     "side": "yes",
+     "since": 1796232281517,
+     "size": null
+    },
+    {
+     "american": 195,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 2.95,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/24.5",
+     "prob": 0.339,
+     "side": "yes",
+     "since": 1796231619004,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/25.5",
+   "line": 25.5,
+   "outcomes": [
+    {
+     "name": "Over 25.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 25.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 185,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.85,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/25.5",
+     "prob": 0.3509,
+     "side": "yes",
+     "since": 1796231543691,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/26.5",
+   "line": 26.5,
+   "outcomes": [
+    {
+     "name": "Over 26.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 26.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 225,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 3.25,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/26.5",
+     "prob": 0.3077,
+     "side": "yes",
+     "since": 1796231543691,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/27.5",
+   "line": 27.5,
+   "outcomes": [
+    {
+     "name": "Over 27.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 27.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 285,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 3.85,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/27.5",
+     "prob": 0.2597,
+     "side": "yes",
+     "since": 1796230691278,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/29.5",
+   "line": 29.5,
+   "outcomes": [
+    {
+     "name": "Over 29.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 29.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 310,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 4.1,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/29.5",
+     "prob": 0.2439,
+     "side": "yes",
+     "since": 1796232091693,
+     "size": null
+    },
+    {
+     "american": 420,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 5.2,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/29.5",
+     "prob": 0.1923,
+     "side": "yes",
+     "since": 1796231234025,
+     "size": null
+    },
+    {
+     "american": 410,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 5.1,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/29.5",
+     "prob": 0.1961,
+     "side": "yes",
+     "since": 1796232109243,
+     "size": null
+    },
+    {
+     "american": 525,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 6.25,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/29.5",
+     "prob": 0.16,
+     "side": "yes",
+     "since": 1796231619003,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/34.5",
+   "line": 34.5,
+   "outcomes": [
+    {
+     "name": "Over 34.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 34.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 600,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 7.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/34.5",
+     "prob": 0.1429,
+     "side": "yes",
+     "since": 1796231528181,
+     "size": null
+    },
+    {
+     "american": 1040,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 11.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/34.5",
+     "prob": 0.0877,
+     "side": "yes",
+     "since": 1796231234025,
+     "size": null
+    },
+    {
+     "american": 1350,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 14.5,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/34.5",
+     "prob": 0.069,
+     "side": "yes",
+     "since": 1796231619003,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/39.5",
+   "line": 39.5,
+   "outcomes": [
+    {
+     "name": "Over 39.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 39.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 1100,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 12.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/39.5",
+     "prob": 0.0833,
+     "side": "yes",
+     "since": 1796231356520,
+     "size": null
+    },
+    {
+     "american": 2200,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 23.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/39.5",
+     "prob": 0.0435,
+     "side": "yes",
+     "since": 1796230103986,
+     "size": null
+    },
+    {
+     "american": 1900,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 20.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/39.5",
+     "prob": 0.05,
+     "side": "yes",
+     "since": 1796231619009,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/44.5",
+   "line": 44.5,
+   "outcomes": [
+    {
+     "name": "Over 44.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 44.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 2000,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 21.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/44.5",
+     "prob": 0.0476,
+     "side": "yes",
+     "since": 1796232091301,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/49.5",
+   "line": 49.5,
+   "outcomes": [
+    {
+     "name": "Over 49.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 49.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 5000,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 51.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points_rebounds/full/cade cunningham/49.5",
+     "prob": 0.0196,
+     "side": "yes",
+     "since": 1796232092474,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points_rebounds"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+   "line": 4.5,
+   "outcomes": [
+    {
+     "name": "Over 4.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 4.5",
+     "side": "no"
+    }
+   ],
+   "period": "1q",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -105,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.9524,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+     "prob": 0.5122,
+     "side": "yes",
+     "since": 1796228453857,
+     "size": null
+    },
+    {
+     "american": -102,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.9804,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+     "prob": 0.505,
+     "side": "yes",
+     "since": 1796230105439,
+     "size": null
+    },
+    {
+     "american": -102,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.9804,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+     "prob": 0.505,
+     "side": "yes",
+     "since": 1796232092474,
+     "size": null
+    },
+    {
+     "american": -130,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.7692,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+     "prob": 0.5652,
+     "side": "no",
+     "since": 1796232092474,
+     "size": null
+    },
+    {
+     "american": -105,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.9524,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+     "prob": 0.5122,
+     "side": "yes",
+     "since": 1796232583158,
+     "size": null
+    },
+    {
+     "american": -129,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.7752,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/1q/cedric coward/4.5",
+     "prob": 0.5633,
+     "side": "no",
+     "since": 1796232583158,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/9.5",
+   "line": 9.5,
+   "outcomes": [
+    {
+     "name": "Over 9.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 9.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -1450,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.069,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/9.5",
+     "prob": 0.9355,
+     "side": "yes",
+     "since": 1796232092473,
+     "size": null
+    },
+    {
+     "american": -2500,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.04,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/9.5",
+     "prob": 0.9615,
+     "side": "yes",
+     "since": 1796230691134,
+     "size": null
+    },
+    {
+     "american": -1040,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.0962,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/9.5",
+     "prob": 0.9123,
+     "side": "yes",
+     "since": 1796230105344,
+     "size": null
+    },
+    {
+     "american": -1115,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.0897,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/9.5",
+     "prob": 0.9177,
+     "side": "yes",
+     "since": 1796226279744,
+     "size": null
+    },
+    {
+     "american": -1200,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.0833,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/9.5",
+     "prob": 0.9231,
+     "side": "yes",
+     "since": 1796231619004,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/10.5",
+   "line": 10.5,
+   "outcomes": [
+    {
+     "name": "Over 10.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 10.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -1500,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0667,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/10.5",
+     "prob": 0.9375,
+     "side": "yes",
+     "since": 1796230691134,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/11.5",
+   "line": 11.5,
+   "outcomes": [
+    {
+     "name": "Over 11.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 11.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -1100,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0909,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/11.5",
+     "prob": 0.9167,
+     "side": "yes",
+     "since": 1796231543037,
+     "size": null
+    },
+    {
+     "american": -528,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.1894,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/11.5",
+     "prob": 0.8408,
+     "side": "yes",
+     "since": 1796230105324,
+     "size": null
+    },
+    {
+     "american": -530,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.1887,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/11.5",
+     "prob": 0.8413,
+     "side": "yes",
+     "since": 1796226279744,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/12.5",
+   "line": 12.5,
+   "outcomes": [
+    {
+     "name": "Over 12.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 12.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -700,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.1429,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/12.5",
+     "prob": 0.875,
+     "side": "yes",
+     "since": 1796230286155,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/13.5",
+   "line": 13.5,
+   "outcomes": [
+    {
+     "name": "Over 13.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 13.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -475,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.2105,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/13.5",
+     "prob": 0.8261,
+     "side": "yes",
+     "since": 1796230691134,
+     "size": null
+    },
+    {
+     "american": -286,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.3497,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/13.5",
+     "prob": 0.7409,
+     "side": "yes",
+     "since": 1796232109242,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/14.5",
+   "line": 14.5,
+   "outcomes": [
+    {
+     "name": "Over 14.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 14.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -340,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.2941,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/14.5",
+     "prob": 0.7727,
+     "side": "yes",
+     "since": 1796231543037,
+     "size": null
+    },
+    {
+     "american": -260,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.3846,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/14.5",
+     "prob": 0.7222,
+     "side": "yes",
+     "since": 1796232091385,
+     "size": null
+    },
+    {
+     "american": -231,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.4329,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/14.5",
+     "prob": 0.6979,
+     "side": "yes",
+     "since": 1796230105344,
+     "size": null
+    },
+    {
+     "american": -220,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.4545,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/14.5",
+     "prob": 0.6875,
+     "side": "yes",
+     "since": 1796231619003,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/15.5",
+   "line": 15.5,
+   "outcomes": [
+    {
+     "name": "Over 15.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 15.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -235,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.4255,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/15.5",
+     "prob": 0.7015,
+     "side": "yes",
+     "since": 1796230691134,
+     "size": null
+    },
+    {
+     "american": -175,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.5714,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/15.5",
+     "prob": 0.6364,
+     "side": "yes",
+     "since": 1796229021778,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/16.5",
+   "line": 16.5,
+   "outcomes": [
+    {
+     "name": "Over 16.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 16.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -170,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.5882,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/16.5",
+     "prob": 0.6296,
+     "side": "yes",
+     "since": 1796231649858,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+   "line": 17.5,
+   "outcomes": [
+    {
+     "name": "Over 17.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 17.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -135,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.7407,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5745,
+     "side": "yes",
+     "since": 1796230052350,
+     "size": null
+    },
+    {
+     "american": -115,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.8696,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5349,
+     "side": "yes",
+     "since": 1796230105344,
+     "size": null
+    },
+    {
+     "american": -111,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.9009,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5261,
+     "side": "no",
+     "since": 1796230103293,
+     "size": null
+    },
+    {
+     "american": -108,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.9259,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5192,
+     "side": "yes",
+     "since": 1796232583156,
+     "size": null
+    },
+    {
+     "american": -125,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.8,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5556,
+     "side": "no",
+     "since": 1796232583158,
+     "size": null
+    },
+    {
+     "american": -126,
+     "book": "pin",
+     "book_ts": null,
+     "decimal": 1.7937,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5575,
+     "side": "yes",
+     "since": 1796231989954,
+     "size": null
+    },
+    {
+     "american": -105,
+     "book": "pin",
+     "book_ts": null,
+     "decimal": 1.9524,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5122,
+     "side": "no",
+     "since": 1796231989954,
+     "size": null
+    },
+    {
+     "american": -105,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.9524,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5122,
+     "side": "yes",
+     "since": 1796231619007,
+     "size": null
+    },
+    {
+     "american": -125,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.8,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/17.5",
+     "prob": 0.5556,
+     "side": "no",
+     "since": 1796231619007,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/18.5",
+   "line": 18.5,
+   "outcomes": [
+    {
+     "name": "Over 18.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 18.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -105,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.9524,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/18.5",
+     "prob": 0.5122,
+     "side": "yes",
+     "since": 1796230286155,
+     "size": null
+    },
+    {
+     "american": -125,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.8,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/18.5",
+     "prob": 0.5556,
+     "side": "no",
+     "since": 1796230286176,
+     "size": null
+    },
+    {
+     "american": 100,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 2.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/18.5",
+     "prob": 0.5,
+     "side": "yes",
+     "since": 1796232091633,
+     "size": null
+    },
+    {
+     "american": -132,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.7576,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/18.5",
+     "prob": 0.569,
+     "side": "no",
+     "since": 1796232091633,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/19.5",
+   "line": 19.5,
+   "outcomes": [
+    {
+     "name": "Over 19.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 19.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 125,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.25,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/19.5",
+     "prob": 0.4444,
+     "side": "yes",
+     "since": 1796231649858,
+     "size": null
+    },
+    {
+     "american": 124,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 2.24,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/19.5",
+     "prob": 0.4464,
+     "side": "yes",
+     "since": 1796232091357,
+     "size": null
+    },
+    {
+     "american": 136,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 2.36,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/19.5",
+     "prob": 0.4237,
+     "side": "yes",
+     "since": 1796230105344,
+     "size": null
+    },
+    {
+     "american": 143,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 2.43,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/19.5",
+     "prob": 0.4115,
+     "side": "yes",
+     "since": 1796232583156,
+     "size": null
+    },
+    {
+     "american": 155,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 2.55,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/19.5",
+     "prob": 0.3922,
+     "side": "yes",
+     "since": 1796231619003,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/20.5",
+   "line": 20.5,
+   "outcomes": [
+    {
+     "name": "Over 20.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 20.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 155,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.55,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/20.5",
+     "prob": 0.3922,
+     "side": "yes",
+     "since": 1796230286155,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/21.5",
+   "line": 21.5,
+   "outcomes": [
+    {
+     "name": "Over 21.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 21.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 190,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.9,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/21.5",
+     "prob": 0.3448,
+     "side": "yes",
+     "since": 1796231543037,
+     "size": null
+    },
+    {
+     "american": 215,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 3.15,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/21.5",
+     "prob": 0.3175,
+     "side": "yes",
+     "since": 1796232583157,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/22.5",
+   "line": 22.5,
+   "outcomes": [
+    {
+     "name": "Over 22.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 22.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 250,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 3.5,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/22.5",
+     "prob": 0.2857,
+     "side": "yes",
+     "since": 1796231649858,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/23.5",
+   "line": 23.5,
+   "outcomes": [
+    {
+     "name": "Over 23.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 23.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 310,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 4.1,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/23.5",
+     "prob": 0.2439,
+     "side": "yes",
+     "since": 1796230691134,
+     "size": null
+    },
+    {
+     "american": 320,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 4.2,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/23.5",
+     "prob": 0.2381,
+     "side": "yes",
+     "since": 1796232475167,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/24.5",
+   "line": 24.5,
+   "outcomes": [
+    {
+     "name": "Over 24.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 24.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 380,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 4.8,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/24.5",
+     "prob": 0.2083,
+     "side": "yes",
+     "since": 1796230286155,
+     "size": null
+    },
+    {
+     "american": 290,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 3.9,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/24.5",
+     "prob": 0.2564,
+     "side": "yes",
+     "since": 1796232091659,
+     "size": null
+    },
+    {
+     "american": 397,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 4.97,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/24.5",
+     "prob": 0.2012,
+     "side": "yes",
+     "since": 1796230105344,
+     "size": null
+    },
+    {
+     "american": 475,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 5.75,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/24.5",
+     "prob": 0.1739,
+     "side": "yes",
+     "since": 1796231619004,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/25.5",
+   "line": 25.5,
+   "outcomes": [
+    {
+     "name": "Over 25.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 25.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 475,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 5.75,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/25.5",
+     "prob": 0.1739,
+     "side": "yes",
+     "since": 1796230052350,
+     "size": null
+    },
+    {
+     "american": 475,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 5.75,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/25.5",
+     "prob": 0.1739,
+     "side": "yes",
+     "since": 1796232238643,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/26.5",
+   "line": 26.5,
+   "outcomes": [
+    {
+     "name": "Over 26.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 26.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 575,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 6.75,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/26.5",
+     "prob": 0.1481,
+     "side": "yes",
+     "since": 1796231433854,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/27.5",
+   "line": 27.5,
+   "outcomes": [
+    {
+     "name": "Over 27.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 27.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 700,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 8.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/27.5",
+     "prob": 0.125,
+     "side": "yes",
+     "since": 1796231543037,
+     "size": null
+    },
+    {
+     "american": 650,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 7.5,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/27.5",
+     "prob": 0.1333,
+     "side": "yes",
+     "since": 1796225716324,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/28.5",
+   "line": 28.5,
+   "outcomes": [
+    {
+     "name": "Over 28.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 28.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 900,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 10.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/28.5",
+     "prob": 0.1,
+     "side": "yes",
+     "since": 1796230286155,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/29.5",
+   "line": 29.5,
+   "outcomes": [
+    {
+     "name": "Over 29.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 29.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 1200,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 13.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/29.5",
+     "prob": 0.0769,
+     "side": "yes",
+     "since": 1796230052350,
+     "size": null
+    },
+    {
+     "american": 600,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 7.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/29.5",
+     "prob": 0.1429,
+     "side": "yes",
+     "since": 1796231528185,
+     "size": null
+    },
+    {
+     "american": 1140,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 12.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/29.5",
+     "prob": 0.0806,
+     "side": "yes",
+     "since": 1796230084732,
+     "size": null
+    },
+    {
+     "american": 1300,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 14.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/29.5",
+     "prob": 0.0714,
+     "side": "yes",
+     "since": 1796231619007,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/30.5",
+   "line": 30.5,
+   "outcomes": [
+    {
+     "name": "Over 30.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 30.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 1400,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 15.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/30.5",
+     "prob": 0.0667,
+     "side": "yes",
+     "since": 1796231649858,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/31.5",
+   "line": 31.5,
+   "outcomes": [
+    {
+     "name": "Over 31.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 31.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 1900,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 20.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/31.5",
+     "prob": 0.05,
+     "side": "yes",
+     "since": 1796230052350,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/32.5",
+   "line": 32.5,
+   "outcomes": [
+    {
+     "name": "Over 32.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 32.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 2500,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 26.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/32.5",
+     "prob": 0.0385,
+     "side": "yes",
+     "since": 1796231649858,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/33.5",
+   "line": 33.5,
+   "outcomes": [
+    {
+     "name": "Over 33.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 33.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 3000,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 31.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/33.5",
+     "prob": 0.0323,
+     "side": "yes",
+     "since": 1796231649858,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/34.5",
+   "line": 34.5,
+   "outcomes": [
+    {
+     "name": "Over 34.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 34.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 1200,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 13.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/34.5",
+     "prob": 0.0769,
+     "side": "yes",
+     "since": 1796232091333,
+     "size": null
+    },
+    {
+     "american": 2500,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 26.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/34.5",
+     "prob": 0.0385,
+     "side": "yes",
+     "since": 1796230105344,
+     "size": null
+    },
+    {
+     "american": 2200,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 23.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/34.5",
+     "prob": 0.0435,
+     "side": "yes",
+     "since": 1796231619009,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/39.5",
+   "line": 39.5,
+   "outcomes": [
+    {
+     "name": "Over 39.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 39.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cade cunningham",
+    "name": "Cade Cunningham",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": 2500,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 26.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cade cunningham/39.5",
+     "prob": 0.0385,
+     "side": "yes",
+     "since": 1796232091359,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/9.5",
+   "line": 9.5,
+   "outcomes": [
+    {
+     "name": "Over 9.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 9.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -770,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.1299,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/9.5",
+     "prob": 0.8851,
+     "side": "yes",
+     "since": 1796228425654,
+     "size": null
+    },
+    {
+     "american": -700,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.1429,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/9.5",
+     "prob": 0.875,
+     "side": "yes",
+     "since": 1796231543034,
+     "size": null
+    },
+    {
+     "american": -559,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.1789,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/9.5",
+     "prob": 0.8483,
+     "side": "yes",
+     "since": 1796231399246,
+     "size": null
+    },
+    {
+     "american": -590,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.1695,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/9.5",
+     "prob": 0.8551,
+     "side": "yes",
+     "since": 1796231400209,
+     "size": null
+    },
+    {
+     "american": -625,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.16,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/9.5",
+     "prob": 0.8621,
+     "side": "yes",
+     "since": 1796231619004,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/10.5",
+   "line": 10.5,
+   "outcomes": [
+    {
+     "name": "Over 10.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 10.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -500,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.2,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/10.5",
+     "prob": 0.8333,
+     "side": "yes",
+     "since": 1796231433855,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/11.5",
+   "line": 11.5,
+   "outcomes": [
+    {
+     "name": "Over 11.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 11.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -350,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.2857,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/11.5",
+     "prob": 0.7778,
+     "side": "yes",
+     "since": 1796231249695,
+     "size": null
+    },
+    {
+     "american": -296,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.3378,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/11.5",
+     "prob": 0.7475,
+     "side": "yes",
+     "since": 1796231399247,
+     "size": null
+    },
+    {
+     "american": -315,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.3175,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/11.5",
+     "prob": 0.759,
+     "side": "yes",
+     "since": 1796231400209,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/12.5",
+   "line": 12.5,
+   "outcomes": [
+    {
+     "name": "Over 12.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 12.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -265,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.3774,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/12.5",
+     "prob": 0.726,
+     "side": "yes",
+     "since": 1796231649863,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/13.5",
+   "line": 13.5,
+   "outcomes": [
+    {
+     "name": "Over 13.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 13.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -195,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.5128,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/13.5",
+     "prob": 0.661,
+     "side": "yes",
+     "since": 1796230286148,
+     "size": null
+    },
+    {
+     "american": -180,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.5556,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/13.5",
+     "prob": 0.6429,
+     "side": "yes",
+     "since": 1796232152406,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/14.5",
+   "line": 14.5,
+   "outcomes": [
+    {
+     "name": "Over 14.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 14.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -162,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.6173,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/14.5",
+     "prob": 0.6183,
+     "side": "yes",
+     "since": 1796232091385,
+     "size": null
+    },
+    {
+     "american": -150,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.6667,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/14.5",
+     "prob": 0.6,
+     "side": "yes",
+     "since": 1796230691139,
+     "size": null
+    },
+    {
+     "american": -131,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.7634,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/14.5",
+     "prob": 0.5671,
+     "side": "yes",
+     "since": 1796231399247,
+     "size": null
+    },
+    {
+     "american": -140,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 1.7143,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/14.5",
+     "prob": 0.5833,
+     "side": "yes",
+     "since": 1796231619005,
+     "size": null
+    },
+    {
+     "american": 105,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 2.05,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/14.5",
+     "prob": 0.4878,
+     "side": "no",
+     "since": 1796231619005,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+   "line": 15.5,
+   "outcomes": [
+    {
+     "name": "Over 15.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 15.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -115,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.8696,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5349,
+     "side": "yes",
+     "since": 1796230286148,
+     "size": null
+    },
+    {
+     "american": -115,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.8696,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5349,
+     "side": "no",
+     "since": 1796230286161,
+     "size": null
+    },
+    {
+     "american": -110,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.9091,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5238,
+     "side": "yes",
+     "since": 1796232238641,
+     "size": null
+    },
+    {
+     "american": -122,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.8197,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5495,
+     "side": "no",
+     "since": 1796232238644,
+     "size": null
+    },
+    {
+     "american": -102,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.9804,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.505,
+     "side": "yes",
+     "since": 1796231399247,
+     "size": null
+    },
+    {
+     "american": -124,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.8065,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5536,
+     "side": "no",
+     "since": 1796230055381,
+     "size": null
+    },
+    {
+     "american": -128,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.7813,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5614,
+     "side": "yes",
+     "since": 1796232092478,
+     "size": null
+    },
+    {
+     "american": -104,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.9615,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/15.5",
+     "prob": 0.5098,
+     "side": "no",
+     "since": 1796232092478,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/16.5",
+   "line": 16.5,
+   "outcomes": [
+    {
+     "name": "Over 16.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 16.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 110,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.1,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/16.5",
+     "prob": 0.4762,
+     "side": "yes",
+     "since": 1796230052343,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/17.5",
+   "line": 17.5,
+   "outcomes": [
+    {
+     "name": "Over 17.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 17.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 140,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/17.5",
+     "prob": 0.4167,
+     "side": "yes",
+     "since": 1796230052343,
+     "size": null
+    },
+    {
+     "american": 160,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 2.6,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/17.5",
+     "prob": 0.3846,
+     "side": "yes",
+     "since": 1796231399246,
+     "size": null
+    },
+    {
+     "american": 143,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 2.43,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/17.5",
+     "prob": 0.4115,
+     "side": "yes",
+     "since": 1796232475166,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/18.5",
+   "line": 18.5,
+   "outcomes": [
+    {
+     "name": "Over 18.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 18.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 175,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 2.75,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/18.5",
+     "prob": 0.3636,
+     "side": "yes",
+     "since": 1796231649863,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/19.5",
+   "line": 19.5,
+   "outcomes": [
+    {
+     "name": "Over 19.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 19.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 215,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 3.15,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/19.5",
+     "prob": 0.3175,
+     "side": "yes",
+     "since": 1796231528177,
+     "size": null
+    },
+    {
+     "american": 225,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 3.25,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/19.5",
+     "prob": 0.3077,
+     "side": "yes",
+     "since": 1796230286148,
+     "size": null
+    },
+    {
+     "american": 251,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 3.51,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/19.5",
+     "prob": 0.2849,
+     "side": "yes",
+     "since": 1796231399247,
+     "size": null
+    },
+    {
+     "american": 220,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 3.2,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/19.5",
+     "prob": 0.3125,
+     "side": "yes",
+     "since": 1796232238642,
+     "size": null
+    },
+    {
+     "american": 240,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 3.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/19.5",
+     "prob": 0.2941,
+     "side": "yes",
+     "since": 1796231619004,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/20.5",
+   "line": 20.5,
+   "outcomes": [
+    {
+     "name": "Over 20.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 20.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 285,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 3.85,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/20.5",
+     "prob": 0.2597,
+     "side": "yes",
+     "since": 1796231386044,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/21.5",
+   "line": 21.5,
+   "outcomes": [
+    {
+     "name": "Over 21.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 21.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 340,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 4.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/21.5",
+     "prob": 0.2273,
+     "side": "yes",
+     "since": 1796231649863,
+     "size": null
+    },
+    {
+     "american": 330,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 4.3,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/21.5",
+     "prob": 0.2326,
+     "side": "yes",
+     "since": 1796232238642,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/22.5",
+   "line": 22.5,
+   "outcomes": [
+    {
+     "name": "Over 22.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 22.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 430,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 5.3,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/22.5",
+     "prob": 0.1887,
+     "side": "yes",
+     "since": 1796231649863,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/23.5",
+   "line": 23.5,
+   "outcomes": [
+    {
+     "name": "Over 23.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 23.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 525,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 6.25,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/23.5",
+     "prob": 0.16,
+     "side": "yes",
+     "since": 1796228667942,
+     "size": null
+    },
+    {
+     "american": 480,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 5.8,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/23.5",
+     "prob": 0.1724,
+     "side": "yes",
+     "since": 1796232281519,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/24.5",
+   "line": 24.5,
+   "outcomes": [
+    {
+     "name": "Over 24.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 24.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 600,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 7.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/24.5",
+     "prob": 0.1429,
+     "side": "yes",
+     "since": 1796228425675,
+     "size": null
+    },
+    {
+     "american": 650,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 7.5,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/24.5",
+     "prob": 0.1333,
+     "side": "yes",
+     "since": 1796231386044,
+     "size": null
+    },
+    {
+     "american": 740,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 8.4,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/24.5",
+     "prob": 0.119,
+     "side": "yes",
+     "since": 1796230054115,
+     "size": null
+    },
+    {
+     "american": 750,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 8.5,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/24.5",
+     "prob": 0.1176,
+     "side": "yes",
+     "since": 1796231619006,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/25.5",
+   "line": 25.5,
+   "outcomes": [
+    {
+     "name": "Over 25.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 25.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 800,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 9.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/25.5",
+     "prob": 0.1111,
+     "side": "yes",
+     "since": 1796231649863,
+     "size": null
+    },
+    {
+     "american": 700,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 8.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/25.5",
+     "prob": 0.125,
+     "side": "yes",
+     "since": 1796232475167,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/26.5",
+   "line": 26.5,
+   "outcomes": [
+    {
+     "name": "Over 26.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 26.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 1100,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 12.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/26.5",
+     "prob": 0.0833,
+     "side": "yes",
+     "since": 1796231433855,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/27.5",
+   "line": 27.5,
+   "outcomes": [
+    {
+     "name": "Over 27.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 27.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 1300,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 14.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/27.5",
+     "prob": 0.0714,
+     "side": "yes",
+     "since": 1796230691139,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/28.5",
+   "line": 28.5,
+   "outcomes": [
+    {
+     "name": "Over 28.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 28.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 1600,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 17.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/28.5",
+     "prob": 0.0588,
+     "side": "yes",
+     "since": 1796231543034,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/29.5",
+   "line": 29.5,
+   "outcomes": [
+    {
+     "name": "Over 29.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 29.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 1500,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 16.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/29.5",
+     "prob": 0.0625,
+     "side": "yes",
+     "since": 1796227319118,
+     "size": null
+    },
+    {
+     "american": 2000,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 21.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/29.5",
+     "prob": 0.0476,
+     "side": "yes",
+     "since": 1796231399247,
+     "size": null
+    },
+    {
+     "american": 2000,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 21.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/29.5",
+     "prob": 0.0476,
+     "side": "yes",
+     "since": 1796231543034,
+     "size": null
+    },
+    {
+     "american": 1700,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 18.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/29.5",
+     "prob": 0.0556,
+     "side": "yes",
+     "since": 1796231619006,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/34.5",
+   "line": 34.5,
+   "outcomes": [
+    {
+     "name": "Over 34.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 34.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": 2000,
+     "book": "mgm",
+     "book_ts": null,
+     "decimal": 21.0,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/34.5",
+     "prob": 0.0476,
+     "side": "yes",
+     "since": 1796231619009,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/6.5",
+   "line": 6.5,
+   "outcomes": [
+    {
+     "name": "Over 6.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 6.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -2800,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0357,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/6.5",
+     "prob": 0.9655,
+     "side": "yes",
+     "since": 1796230286148,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/7.5",
+   "line": 7.5,
+   "outcomes": [
+    {
+     "name": "Over 7.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 7.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -1800,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0556,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/7.5",
+     "prob": 0.9474,
+     "side": "yes",
+     "since": 1796231543034,
+     "size": null
+    },
+    {
+     "american": -1280,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.0781,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/7.5",
+     "prob": 0.9275,
+     "side": "yes",
+     "since": 1796231399247,
+     "size": null
+    },
+    {
+     "american": -1430,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.0699,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/7.5",
+     "prob": 0.9346,
+     "side": "yes",
+     "since": 1796227664362,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/8.5",
+   "line": 8.5,
+   "outcomes": [
+    {
+     "name": "Over 8.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 8.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "cedric coward",
+    "name": "Cedric Coward",
+    "team": "MEM"
+   },
+   "prices": [
+    {
+     "american": -1100,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.0909,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_points/full/cedric coward/8.5",
+     "prob": 0.9167,
+     "side": "yes",
+     "since": 1796230286148,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_points"
+  },
+  {
+   "event": "nba:2026-12-02-MEM-DET",
+   "id": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+   "line": 1.5,
+   "outcomes": [
+    {
+     "name": "Over 1.5",
+     "side": "yes"
+    },
+    {
+     "name": "Under 1.5",
+     "side": "no"
+    }
+   ],
+   "period": "full",
+   "player": {
+    "id": "ausar thompson",
+    "name": "Ausar Thompson",
+    "team": "DET"
+   },
+   "prices": [
+    {
+     "american": -150,
+     "book": "fan",
+     "book_ts": null,
+     "decimal": 1.6667,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+     "prob": 0.6,
+     "side": "yes",
+     "since": 1796231650055,
+     "size": null
+    },
+    {
+     "american": -171,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 1.5848,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+     "prob": 0.631,
+     "side": "yes",
+     "since": 1796230054548,
+     "size": null
+    },
+    {
+     "american": 129,
+     "book": "dk",
+     "book_ts": null,
+     "decimal": 2.29,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+     "prob": 0.4367,
+     "side": "no",
+     "since": 1796230024490,
+     "size": null
+    },
+    {
+     "american": -174,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 1.5747,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+     "prob": 0.635,
+     "side": "yes",
+     "since": 1796232092470,
+     "size": null
+    },
+    {
+     "american": 130,
+     "book": "fd",
+     "book_ts": null,
+     "decimal": 2.3,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+     "prob": 0.4348,
+     "side": "no",
+     "since": 1796232092470,
+     "size": null
+    },
+    {
+     "american": -136,
+     "book": "brs",
+     "book_ts": null,
+     "decimal": 1.7353,
+     "fee": null,
+     "line": "nba:2026-12-02-MEM-DET/player_steals/full/ausar thompson/1.5",
+     "prob": 0.5763,
+     "side": "yes",
+     "since": 1796232367582,
+     "size": null
+    }
+   ],
+   "team": null,
+   "type": "player_steals"
+  }
+ ],
+ "live": true,
+ "seq": 12505
+}

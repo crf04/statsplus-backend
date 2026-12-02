@@ -112,6 +112,10 @@ class OddsEvent:
     commence_time: datetime
     home_team: str
     away_team: str
+    #: NBA tricodes when the source states them (BestBook); the Odds API names
+    #: teams only, and ``team_tricode`` reads the name.
+    home_tricode: str | None = None
+    away_tricode: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +143,9 @@ class ParsedEventOdds:
     #: upstream answered empty (props not posted); anything else is a real
     #: snapshot even when every quote in it was dropped or omitted.
     bookmaker_count: int = 0
+    #: (book, player, market) groups omitted for pricing no line on both
+    #: sides (BestBook lists every alternate line one-sided).
+    no_main_line_omitted: int = 0
 
 
 @dataclass(frozen=True, slots=True)
