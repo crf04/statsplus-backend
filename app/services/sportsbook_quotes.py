@@ -87,8 +87,7 @@ class SportsbookQuoteStore:
         every quote was omitted -- unless ``replace_latest`` is false, which
         a caller uses for an upstream-empty response that only says props are
         not posted yet.  ``books`` limits that removal to the books a source
-        serves, so a BestBook poll leaves the Odds API's Caesars rows alone and a
-        Caesars-only Odds API poll leaves BestBook's.
+        serves, so a BestBook poll leaves the Odds API's Caesars rows alone.
         ``fence`` runs first inside the transaction and raises when the
         caller's lease is gone, so a stale worker commits nothing.
         """

@@ -2215,9 +2215,10 @@ market only books post is not targetable.
 `fanatics`); offshore books are never served. BestBook supplies `draftkings`,
 `fanduel`, `betmgm`, `betrivers` and `fanatics` every 5 minutes from 10:00 ET
 until the closing snapshot (crf04/statsplus#530); The Odds API supplies
-`williamhill_us` on its own day cadence (hourly, every 30 minutes in the last
-three hours), the night and closing polls, and all six books whenever
-BestBook has not answered for over 15 minutes. The response shape does not
+`williamhill_us` from its night poll and the closing snapshot (so a Caesars
+quote can be many hours old during the day), the night and closing polls for
+every book, and all six books whenever BestBook has not answered for over 15
+minutes. The response shape does not
 say which source a quote came from. `line` is a finite number
 >= 0. `over` and `under` are integer American prices, either `null` when the
 book posts one side only (a BestBook quote is always two-sided: the one line
