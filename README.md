@@ -596,7 +596,7 @@ LIVE_CONTRACT_TESTS=true python -m pytest -m live
 app/
   __init__.py              Flask app factory and blueprint registration
   routes/                  HTTP route handlers
-  providers/               Injectable NBA Stats and PBP Stats seams
+  providers/               Injectable NBA Stats, PBP Stats, DFS and odds seams
   services/                Business logic, refresh queue, NL/LLM services
   services/nl_query/       Deterministic parser and typed query models
   models/                  SQLAlchemy models for the application schema

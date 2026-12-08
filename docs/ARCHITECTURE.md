@@ -5020,9 +5020,9 @@ BestBook (see **BestBook** below), and are a separate store
 from the DFS Projection archive and registry (crf04/statsplus#185 section 6):
 two-sided prices are native columns, the book is a column rather than a
 provider, and nothing here feeds DFS `provenance`, the Targets pool, or the DFS
-board. The code is `app/providers/odds_api.py` (the only module that builds a
-URL; parses the eight standard prop markets; the allowlist of regulated US
-books), `app/services/odds_identity.py` (event and player resolution),
+board. The code is `app/providers/odds_api.py` (the only module that builds an
+Odds API URL; parses the eight standard prop markets; the allowlist of
+regulated US books), `app/services/odds_identity.py` (event and player resolution),
 `app/services/odds_schedule.py` (pure cadence and credit-guard policy),
 `app/services/odds_collection.py` (the coordinator),
 `app/services/sportsbook_quotes.py` (store and the `book_lines` reader), and
@@ -5043,7 +5043,7 @@ beat (every 5 min, its own Railway cron service: scripts/collect_odds.py)
   → GET /events for the next 36h (free) → EventResolver → canonical game
   → plan_cycle: tier + due calls from poll history and odds_api_quota_state
   → GET /events/{id}/odds (5 credits when props exist; empty responses are free;
-    day and final polls name bookmakers=williamhill_us while BestBook is healthy)
+    day and final polls are skipped while BestBook is healthy)
   → roster-scoped AthleteResolver (provider "oddsapi", ids "name:<folded>")
   → one transaction: odds_api_polls + sportsbook_prop_quotes (history, only on
     change, plus every closing snapshot) + sportsbook_prop_latest
@@ -5081,6 +5081,9 @@ empty response costs nothing.
 | `day` | 10:00 ET to tip-3 hours | hourly | none |
 | `final` | tip-3 hours to tip-10 minutes | every 30 minutes | every 30 minutes |
 | `closing` | tip-10 to tip-5 minutes | one fetch | one fetch |
+
+While BestBook is healthy (below), the `day` and `final` rows are planned but
+not called; BestBook polls those windows every beat instead.
 
 A later window takes precedence and cuts an earlier one short, so a noon tip
 polls every 30 minutes from 9:00 ET and has no `day` window. The night pull
@@ -5163,8 +5166,9 @@ PrizePicks feed has its own steps below):
    `python scripts/collect_odds.py`). Give it `DATABASE_URL`, `SENTRY_DSN`,
    `ODDS_API_KEY`, `ODDS_API_RESET_DAY=<day>`, `ODDS_API_ENABLED=true`
    (optional: `ODDS_API_PLAN_CREDITS`, `ODDS_API_RESERVE_CREDITS`,
-   `BESTBOOK_API_KEY` for five books every beat), plus the variables the
-   collector needs to build the app. The keys go on this service only.
+   `BESTBOOK_API_KEY` for five books every beat of the day and final windows),
+   plus the variables the collector needs to build the app. The keys go on
+   this service only.
 3. On the **web** service set `ODDS_API_ENABLED=true` only (never the key).
    With the flag off the Matchup serves `"book_lines": {}` even if quotes are
    stored.
