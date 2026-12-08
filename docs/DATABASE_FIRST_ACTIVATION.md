@@ -674,8 +674,11 @@ The rules govern what the default serves, so they gate composition and the
 Season Cutover only. A reader who selects the next season before its cutover
 (an Unpublished Season read, Targets Backtests included) is served each
 family's held candidate that passes the cutover's other per-publication
-checks, however few games each team has played; the season's `team_games` in
-`/api/games/seasons` is that sample (crf04/statsplus#386).
+checks, however few games each team has played, except that a game the ledger
+corrected after the candidate was built is judged by the source the ledger
+held at the candidate's `created_at`, so a later correction does not drop the
+season (crf04/statsplus#528; the cutover keeps the strict lineage check); the
+season's `team_games` in `/api/games/seasons` is that sample (crf04/statsplus#386).
 
 **Hold.** Composition for an enabled stream activates a candidate of season S
 only when the stream has no active Publication yet, or S is the published
