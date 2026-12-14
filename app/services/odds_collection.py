@@ -63,7 +63,7 @@ from app.services.projection_archive import (
     ProjectionArchiveReadScope,
     ProjectionRecordingService,
 )
-from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteStore
+from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteStore, closed_games
 from app.services.statistic_catalog import StatisticResolver
 
 logger = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ class OddsRunResult:
     unresolved_events: int = 0
     unresolved_players: int = 0
     remaining: int | None = None
-    #: Who polled the day and final windows, and BestBook's own outcome
+    #: Who polled BestBook's windows, and BestBook's own outcome
     #: (``off`` without a key).
     source: str = LineSource.ODDS_API.value
     bestbook: str = "off"
@@ -169,7 +169,7 @@ class OddsCollectionCoordinator:
         self.dfs_writer = dfs_writer
         if bestbook is not None and settings.regions != SPORTSBOOK_REGION:
             raise ValueError("BestBook serves the sportsbook feed only (ODDS_API_REGIONS=us)")
-        #: Set when ``BESTBOOK_API_KEY`` is: polls five books every beat.
+        #: Set when ``BESTBOOK_API_KEY`` is: polls eight books every beat.
         self.bestbook = bestbook
         self._fence: int | None = None
 
@@ -329,8 +329,8 @@ class OddsCollectionCoordinator:
                 continue
             # The guard reads the quota as of the previous response (and any
             # shared-key spend it revealed) before every paid call.
-            # While BestBook is healthy it serves the day and final windows;
-            # Caesars keeps its night and closing lines (crf04/statsplus#530).
+            # While BestBook is healthy it serves every window, the closing
+            # snapshot included (crf04/statsplus#533), and Caesars goes unpolled.
             if source is LineSource.BESTBOOK and span.window.bestbook:
                 continue
             floor = 1 if call.kind == "closing" else max(self.settings.reserve_credits, 1)
@@ -693,32 +693,30 @@ class OddsCollectionCoordinator:
                     polls.c.odds_event_id,
                     polls.c.completed_at,
                     polls.c.outcome,
-                    polls.c.is_closing,
-                    polls.c.commence_time,
                 ).where(
                     polls.c.odds_event_id.in_(list(by_event)),
                     polls.c.outcome.in_(("complete", "empty")),
                 )
             ).all()
+            # A closing poll from either source closes the game, and only for
+            # (about) the tip it was taken against: a postponement reopens it.
+            closed = closed_games(
+                connection, {item.game_id: item.event.commence_time for item in by_event.values()}
+            )
         last: dict[str, datetime] = {}
         populated: dict[str, datetime] = {}
-        closing: set[str] = set()
         for row in rows:
             completed = _utc(row.completed_at)
             if completed is not None:
                 _keep_latest(last, row.odds_event_id, completed)
                 if row.outcome == "complete":
                     _keep_latest(populated, row.odds_event_id, completed)
-            # A closing poll closes the game only for the tip it was taken
-            # against; a postponement moves the tip and reopens collection.
-            if row.is_closing and _utc(row.commence_time) == by_event[row.odds_event_id].event.commence_time:
-                closing.add(row.odds_event_id)
         return [
             EventState(
                 odds_event_id=event_id,
                 commence_time=item.event.commence_time,
                 last_poll_at=last.get(event_id),
-                closing_done=event_id in closing,
+                closing_done=item.game_id in closed,
                 last_populated_at=populated.get(event_id),
             )
             for event_id, item in by_event.items()

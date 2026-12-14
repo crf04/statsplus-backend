@@ -1,4 +1,5 @@
-"""BestBook in the odds beat: five books every beat, the Odds API as fallback (crf04/statsplus#530).
+"""BestBook in the odds beat: eight books every beat, the closing snapshot included,
+and the Odds API as fallback (crf04/statsplus#530, #533).
 
 BestBook's transport is a fake ``requests`` session behind the real client,
 parser, resolvers and store; the Odds API is ``FakeClient``.  Lines bodies are
@@ -20,7 +21,13 @@ import requests
 from sqlalchemy import select
 
 from app.config.settings import OddsApiSettings
-from app.models.sportsbook_odds import OddsApiPoll, OddsApiQuotaState, SportsbookPropLatest
+from app.models.sportsbook_odds import (
+    OddsApiPoll,
+    OddsApiQuotaState,
+    SportsbookPropLatest,
+    SportsbookPropQuote,
+)
+from app.services.closing_lines import applicable_closing_polls
 from app.services.odds_collection import build_odds_collection, run_once
 from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteReader, SportsbookQuoteStore
 from tests.support.odds_world import (
@@ -61,6 +68,8 @@ class Session:
         self.events = FakeResponse(200, events)
         self.lines = FakeResponse(200, lines)
         self.urls = []
+        #: ``{event id: response}`` for a game answered differently.
+        self.lines_by_event = {}
         #: Called while a request is "in flight", to move a test clock.
         self.on_events = None
         self.on_lines = None
@@ -70,7 +79,9 @@ class Session:
         hook = self.on_lines if url.endswith("/lines") else self.on_events
         if hook is not None:
             hook()
-        return self.lines if url.endswith("/lines") else self.events
+        if not url.endswith("/lines"):
+            return self.events
+        return self.lines_by_event.get(url.split("/")[-2], self.lines)
 
 
 def _rows(world, model):
@@ -192,7 +203,7 @@ def test_a_bestbook_poll_replaces_only_its_own_five_books(december):
     }
 
 
-# -- the Odds API keeps only Caesars while BestBook is healthy -------------------
+# -- the Odds API polls nothing while BestBook is healthy -------------------
 
 LAL_DEN_EVENTS = {
     "events": [
@@ -260,7 +271,7 @@ def test_the_odds_api_day_polls_resume_after_fifteen_failing_minutes_and_stop_on
     fell_back = beat(20)
     assert fell_back.source == "odds_api"
     assert notes[-1][0] == logging.WARNING
-    assert notes[-1][1].endswith("sportsbook day lines now from odds_api")
+    assert notes[-1][1].endswith("sportsbook lines now from odds_api")
     # The Odds API polls every book at once, then on its hourly slot (12:00 ET).
     assert odds_api.bookmakers == [None]
     assert (beat(60).source, odds_api.bookmakers) == ("odds_api", [None, None])
@@ -282,27 +293,6 @@ def test_a_healthy_beat_spends_no_odds_api_credit_in_the_day_window(tmp_path):
 
     assert (result.source, result.calls, odds_api.event_calls) == ("bestbook", 0, [])
     assert _lebron_points_latest(world) == [("draftkings", 30.5, False)]
-
-
-def test_the_closing_snapshot_stays_with_the_odds_api_while_bestbook_is_healthy(tmp_path):
-    world = build_world(tmp_path)
-    session = Session(LAL_DEN_EVENTS, NOTHING_POSTED)
-    odds_api = FakeClient()
-    coordinator = world.coordinator(odds_api, bestbook=world.bestbook_collector(session))
-    world.clock[0] = datetime(2026, 10, 22, 0, 12, tzinfo=UTC)  # tip-18 minutes: the final window
-    coordinator.run()
-    lines_calls = sum(url.endswith("/lines") for url in session.urls)
-
-    world.clock[0] = datetime(2026, 10, 22, 0, 22, tzinfo=UTC)  # tip-8 minutes
-    closing = coordinator.run()
-
-    assert (closing.source, closing.calls) == ("bestbook", 1)
-    # The final window made no Odds API call; the closing one takes every book.
-    assert odds_api.bookmakers == [None]
-    assert sum(url.endswith("/lines") for url in session.urls) == lines_calls == 1
-    assert [row["is_closing"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"] == EVENT_ID] == [
-        True
-    ]
 
 
 def _lebron_points(line, over=-110, under=-110):
@@ -339,40 +329,181 @@ ODDS_API_CLOSING = [
 ]
 
 
-def test_bestbook_stops_at_the_scheduled_tips_closing_window_whatever_its_own_start(tmp_path):
+TIP_MINUS_18M = datetime(2026, 10, 22, 0, 12, tzinfo=UTC)  # the final window
+TIP_MINUS_8M = datetime(2026, 10, 22, 0, 22, tzinfo=UTC)  # the closing window
+TIP_MINUS_3M = datetime(2026, 10, 22, 0, 27, tzinfo=UTC)  # after the closing window
+LAL_DEN = "nba:2026-10-21-LAL-DEN"
+GSW_LAC_EVENT = {
+    **LAL_DEN_EVENTS["events"][0],
+    "id": "nba:2026-10-21-LAC-GSW",
+    "away": {"id": "LAC", "name": "LA Clippers"},
+    "home": {"id": "GSW", "name": "Golden State Warriors"},
+    "start": "2026-10-22T02:00:00Z",
+}
+
+
+def _price(book, side, american):
+    return {"book": book, "side": side, "american": american}
+
+
+#: LeBron's points from DraftKings and the three books #533 adds.  ProphetX
+#: prices three lines both ways; 30.5 is the one closest to even.
+EIGHT_BOOK_LINES = {
+    "live": True,
+    "lines": [
+        {
+            "type": "player_points",
+            "period": "full",
+            "player": {"name": "LeBron James", "team": "LAL"},
+            "line": line,
+            "prices": [_price(book, side, american) for book, side, american in prices],
+        }
+        for line, prices in (
+            (29.5, (("pin", "yes", -105), ("pin", "no", -115), ("px", "yes", -130), ("px", "no", 105))),
+            (
+                30.5,
+                (
+                    ("dk", "yes", -110),
+                    ("dk", "no", -110),
+                    ("hr", "yes", -115),
+                    ("hr", "no", -105),
+                    ("px", "yes", -102),
+                    ("px", "no", -118),
+                ),
+            ),
+            (31.5, (("px", "yes", 120), ("px", "no", -145))),
+        )
+    ],
+}
+
+
+def _closing_polls(world):
+    return sorted(
+        (row["odds_event_id"], row["outcome"]) for row in _rows(world, OddsApiPoll) if row["is_closing"]
+    )
+
+
+def test_a_healthy_bestbook_takes_the_closing_snapshot_for_every_book_it_serves(tmp_path):
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_18M])
+    session = Session(LAL_DEN_EVENTS, EIGHT_BOOK_LINES)
+    odds_api = FakeClient()
+    coordinator = world.coordinator(odds_api, bestbook=world.bestbook_collector(session))
+    coordinator.run()
+
+    world.clock[0] = TIP_MINUS_8M
+    closing = coordinator.run()
+
+    assert (closing.source, closing.calls, odds_api.event_calls) == ("bestbook", 0, [])
+    assert [row["is_closing"] for row in _bestbook_polls(world)] == [False, True]
+    assert _lebron_points_latest(world) == [
+        ("draftkings", 30.5, True),
+        ("hardrockbet", 30.5, True),
+        ("pinnacle", 29.5, True),
+        ("prophetx", 30.5, True),
+    ]
+    with world.engine.connect() as connection:
+        (close,) = applicable_closing_polls(connection, [GAME_ID]).values()
+    assert close == _bestbook_polls(world)[1]["poll_id"]
+    closing_rows = sorted(
+        (row["book"], float(row["line"]))
+        for row in _rows(world, SportsbookPropQuote)
+        if row["is_closing"] and row["poll_id"] == close
+    )
+    assert closing_rows == [
+        ("draftkings", 30.5),
+        ("hardrockbet", 30.5),
+        ("pinnacle", 29.5),
+        ("prophetx", 30.5),
+    ]
+
+
+def test_an_unhealthy_bestbook_leaves_the_closing_snapshot_to_the_odds_api(tmp_path):
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_8M])
+    session = Session(LAL_DEN_EVENTS, EIGHT_BOOK_LINES)
+    _break(session, "lines_503")
+    odds_api = FakeClient()
+
+    closing = world.coordinator(odds_api, bestbook=world.bestbook_collector(session)).run()
+
+    assert (closing.source, closing.calls, odds_api.bookmakers) == ("odds_api", 1, [None])
+    assert _closing_polls(world) == [(EVENT_ID, "complete")]
+    assert _lebron_points_latest(world) == ODDS_API_CLOSING
+
+
+def test_a_closing_bestbook_took_holds_against_the_odds_api_when_bestbook_turns_unhealthy(tmp_path):
+    # BestBook takes the Lakers' closing snapshot, but the Warriors' lines
+    # 404, so the beat is partial: unhealthy, and the Odds API plans.
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_8M])
+    session = Session(
+        {**LAL_DEN_EVENTS, "events": [*LAL_DEN_EVENTS["events"], GSW_LAC_EVENT]}, EIGHT_BOOK_LINES
+    )
+    session.lines_by_event["nba:2026-10-21-LAC-GSW"] = FakeResponse(404, {"error": "not found"})
+    odds_api = FakeClient()
+
+    result = world.coordinator(odds_api, bestbook=world.bestbook_collector(session)).run()
+
+    assert (result.source, result.bestbook) == ("odds_api", "partial:event_not_found")
+    assert odds_api.event_calls == []
+    assert _closing_polls(world) == [(LAL_DEN, "complete")]
+
+
+def test_a_closing_the_odds_api_took_holds_against_a_recovered_bestbook(tmp_path):
+    world = build_world(tmp_path, clock_holder=[datetime(2026, 10, 22, 0, 21, tzinfo=UTC)])
+    session = Session(LAL_DEN_EVENTS, EIGHT_BOOK_LINES)
+    _break(session, "lines_503")
+    odds_api = FakeClient()
+    coordinator = world.coordinator(odds_api, bestbook=world.bestbook_collector(session))
+    coordinator.run()
+
+    _heal(session)
+    session.lines = FakeResponse(200, EIGHT_BOOK_LINES)
+    world.clock[0] = datetime(2026, 10, 22, 0, 24, tzinfo=UTC)  # still the closing window
+    again = coordinator.run()
+
+    assert (again.source, again.calls, odds_api.event_calls) == ("bestbook", 0, [EVENT_ID])
+    assert sum(url.endswith("/lines") for url in session.urls) == 2
+    assert _closing_polls(world) == [(EVENT_ID, "complete")]
+    assert _lebron_points_latest(world) == ODDS_API_CLOSING
+
+
+def test_bestbook_times_the_closing_window_from_the_scheduled_tip_whatever_its_own_start(tmp_path):
     # BestBook lists the game ten minutes after the scheduled 00:30 UTC tip.
     world = build_world(tmp_path)
     late_start = {"events": [{**LAL_DEN_EVENTS["events"][0], "start": "2026-10-22T00:40:00Z"}], "live": True}
     session = Session(late_start, _lebron_points(30.5))
-    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+    odds_api = FakeClient()
+    coordinator = world.coordinator(odds_api, bestbook=world.bestbook_collector(session))
 
-    for minute in (22, 27):  # tip-8 and tip-3 by the schedule; final window by BestBook's start
-        world.clock[0] = datetime(2026, 10, 22, 0, minute, tzinfo=UTC)
+    for when in (TIP_MINUS_8M, TIP_MINUS_3M):  # tip-3 is still the final window by BestBook's start
+        world.clock[0] = when
         coordinator.run()
 
-    assert [url for url in session.urls if url.endswith("/lines")] == []
-    assert _lebron_points_latest(world) == ODDS_API_CLOSING
+    assert [url for url in session.urls if url.endswith("/lines")] == [
+        "https://api.bestbook.app/v1/events/nba:2026-10-21-LAL-DEN/lines"
+    ]
+    assert odds_api.event_calls == []
+    assert _lebron_points_latest(world) == [("draftkings", 30.5, True)]
 
 
 def test_a_bestbook_poll_never_replaces_a_taken_closing_snapshot(tmp_path):
     # The Odds API dates the game ten minutes before the scheduled 00:30 UTC
-    # tip, so its closing snapshot (00:10-00:15) lands inside BestBook's final window.
-    world = build_world(tmp_path)
+    # tip, so its closing snapshot (00:10-00:15) lands inside BestBook's final
+    # window, taken while BestBook fails.
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_18M])
     early = [{**ODDS_API_EVENTS[0], "commence_time": "2026-10-22T00:20:00Z"}]
     session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    _break(session, "lines_503")
     coordinator = world.coordinator(FakeClient(events=early), bestbook=world.bestbook_collector(session))
-
-    world.clock[0] = datetime(2026, 10, 22, 0, 12, tzinfo=UTC)
     coordinator.run()
     assert _lebron_points_latest(world) == ODDS_API_CLOSING
 
+    _heal(session)
+    session.lines = FakeResponse(200, _lebron_points(30.5))
     world.clock[0] = datetime(2026, 10, 22, 0, 17, tzinfo=UTC)
     coordinator.run()
 
     assert _lebron_points_latest(world) == ODDS_API_CLOSING
-    assert [
-        row["completed_at"] for row in _rows(world, OddsApiPoll) if row["odds_event_id"].startswith("nba:")
-    ] == [datetime(2026, 10, 22, 0, 12)]
+    assert _bestbook_polls(world) == []
 
 
 @pytest.mark.parametrize(
@@ -423,7 +554,7 @@ TIP_MINUS_10M30S = datetime(2026, 10, 22, 0, 19, 30, tzinfo=UTC)  # the final wi
 TIP_MINUS_9M30S = datetime(2026, 10, 22, 0, 20, 30, tzinfo=UTC)  # the closing window
 
 
-def test_a_game_whose_closing_window_opens_during_discovery_is_never_requested(tmp_path):
+def test_a_game_whose_closing_window_opens_during_discovery_gets_its_closing_poll(tmp_path):
     world = build_world(tmp_path, clock_holder=[TIP_MINUS_10M30S])
     session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
     session.on_events = lambda: world.clock.__setitem__(0, TIP_MINUS_9M30S)
@@ -431,8 +562,37 @@ def test_a_game_whose_closing_window_opens_during_discovery_is_never_requested(t
 
     coordinator.run()
 
-    assert session.urls == ["https://api.bestbook.app/v1/events"]
+    assert [row["is_closing"] for row in _bestbook_polls(world)] == [True]
+    assert _lebron_points_latest(world) == [("draftkings", 30.5, True)]
+
+
+def test_a_closing_read_answered_after_the_closing_window_is_never_stored(tmp_path):
+    world = build_world(tmp_path, clock_holder=[datetime(2026, 10, 22, 0, 24, 30, tzinfo=UTC)])
+    session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    session.on_lines = lambda: world.clock.__setitem__(0, datetime(2026, 10, 22, 0, 25, 30, tzinfo=UTC))
+    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+
+    coordinator.run()
+
+    assert sum(url.endswith("/lines") for url in session.urls) == 1
     assert (_bestbook_polls(world), _lebron_points_latest(world)) == ([], [])
+
+
+def test_an_empty_closing_read_is_no_close_and_the_next_beat_retries(tmp_path):
+    world = build_world(tmp_path, clock_holder=[datetime(2026, 10, 22, 0, 20, 30, tzinfo=UTC)])
+    session = Session(LAL_DEN_EVENTS, NOTHING_POSTED)
+    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+    coordinator.run()
+
+    session.lines = FakeResponse(200, _lebron_points(30.5))
+    world.clock[0] = datetime(2026, 10, 22, 0, 24, tzinfo=UTC)
+    coordinator.run()
+
+    assert [(row["outcome"], row["is_closing"]) for row in _bestbook_polls(world)] == [
+        ("empty", False),
+        ("complete", True),
+    ]
+    assert _lebron_points_latest(world) == [("draftkings", 30.5, True)]
 
 
 def test_lines_answered_after_the_closing_window_opens_are_never_stored(tmp_path):
@@ -448,6 +608,31 @@ def test_lines_answered_after_the_closing_window_opens_are_never_stored(tmp_path
         "https://api.bestbook.app/v1/events/nba:2026-10-21-LAL-DEN/lines",
     ]
     assert (_bestbook_polls(world), _lebron_points_latest(world)) == ([], [])
+
+
+# -- the night window -------------------------------------------------------------
+
+NIGHT = datetime(2026, 10, 21, 3, 0, tzinfo=UTC)  # 23:00 ET the night before the 20:30 ET tip
+
+
+@pytest.mark.parametrize(("healthy", "odds_api_calls"), [(True, []), (False, [EVENT_ID])])
+def test_bestbook_polls_the_night_window_every_beat_and_the_odds_api_only_on_fallback(
+    tmp_path, healthy, odds_api_calls
+):
+    world = build_world(tmp_path, clock_holder=[NIGHT])
+    session = Session(LAL_DEN_EVENTS, _lebron_points(29.5))
+    if not healthy:
+        _break(session, "lines_503")
+    odds_api = FakeClient()
+    coordinator = world.coordinator(odds_api, bestbook=world.bestbook_collector(session))
+
+    for minutes in (0, 5):
+        world.clock[0] = NIGHT + timedelta(minutes=minutes)
+        coordinator.run()
+
+    assert sum(url.endswith("/lines") for url in session.urls) == 2
+    assert len(_bestbook_polls(world)) == (2 if healthy else 0)
+    assert odds_api.event_calls == odds_api_calls
 
 
 # -- without a key nothing changes ---------------------------------------------------

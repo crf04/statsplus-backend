@@ -1,10 +1,11 @@
-"""BestBook sportsbook lines inside the odds beat (crf04/statsplus#530).
+"""BestBook sportsbook lines inside the odds beat (crf04/statsplus#530, #533).
 
 Every beat lists BestBook's NBA events, maps them to canonical games, and
-stores the main lines of each game in the day or final window, under the
-Odds API's book keys and through the same store.  The odds coordinator runs
-this first, under its own lease, and then asks ``line_source`` whether the
-Odds API polls those windows (every book) or skips them.
+stores the main lines of each game in a window BestBook serves (night, day,
+final, and the closing window until the game's closing snapshot exists),
+under the Odds API's book keys and through the same store.  The odds
+coordinator runs this first, under its own lease, and then asks
+``line_source`` whether the Odds API polls those windows or skips them.
 
 BestBook's health is one persisted fact: when it last answered a whole beat
 live (row ``bestbook`` of ``odds_api_quota_state``, column ``observed_at``).
@@ -18,7 +19,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import insert, select, update
@@ -26,18 +27,14 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
 from app.domain.utc import assume_utc
-from app.models.sportsbook_odds import OddsApiPoll, OddsApiQuotaState
+from app.models.sportsbook_odds import OddsApiQuotaState
 from app.providers.bestbook import SERVED_BOOKS, BestBookClient, BestBookError, BestBookLines
 from app.services.odds_identity import MappedEvent, OddsEventMapper, RosterNameResolver
-from app.services.odds_schedule import LineSource, bestbook_due, line_source
-from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteStore
+from app.services.odds_schedule import LineSource, bestbook_window, line_source
+from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteStore, closed_games
 
 PROVIDER = "bestbook"
 STATE_KEY = "bestbook"
-#: A closing poll closes the game for a scheduled tip this close to the one it
-#: was taken against, as in ``OddsCollectionCoordinator._upcoming``; a
-#: postponement moves the tip further and reopens the game.
-CLOSING_TIP_TOLERANCE = timedelta(hours=1)
 
 
 class _ClosingTaken(Exception):
@@ -56,7 +53,7 @@ class BestBookOutcome:
     quotes: int = 0
     unresolved_players: int = 0
     omitted_groups: int = 0
-    #: Who polls the day and final windows after this beat.
+    #: Who polls BestBook's windows after this beat.
     source: LineSource = LineSource.ODDS_API
 
     @property
@@ -116,7 +113,7 @@ class BestBookCollector:
             self.notify(
                 logging.WARNING if fell_back else logging.INFO,
                 f"BestBook {'unhealthy' if fell_back else 'healthy'} ({collected.reason}); "
-                f"sportsbook day lines now from {source.value}",
+                f"sportsbook lines now from {source.value}",
             )
         return replace(collected, source=source)
 
@@ -141,14 +138,16 @@ class BestBookCollector:
             if item.scheduled_at is None:
                 continue
             tip = assume_utc(item.scheduled_at)
-            if not bestbook_due(tip, now):
+            if bestbook_window(tip, now) is None:
                 continue
             renew()
             started = self.clock()
-            # Re-checked at dispatch: the closing snapshot is the Odds API's,
-            # and no BestBook line may be stored once its window opens.
-            if not bestbook_due(tip, started):
+            # Re-checked at dispatch: discovery latency can carry a game into
+            # the closing window, or out of every window.
+            span = bestbook_window(tip, started)
+            if span is None:
                 continue
+            closing = span.window.kind == "closing"
             try:
                 lines = self.client.event_lines(item.event.event_id)
             except BestBookError as error:
@@ -159,13 +158,15 @@ class BestBookCollector:
             calls += 1
             if not lines.live:
                 return BestBookOutcome("failed", "not_live", calls, quotes, unresolved, omitted)
-            # And at completion: lines answered once the window opened are
-            # dropped, not stored as a pregame read.
+            # And at completion: lines requested before the closing window
+            # and answered in it are dropped, not stored as a pregame read,
+            # and a closing read answered after the window is not a close.
             received = self.clock()
-            if not bestbook_due(tip, received):
+            after = bestbook_window(tip, received)
+            if after is None or (after.window.kind == "closing") != closing:
                 continue
             try:
-                stored, missing = self._store(item, tip, lines, started, received, fence)
+                stored, missing = self._store(item, tip, lines, started, received, fence, closing=closing)
             except _ClosingTaken:
                 continue
             quotes += stored
@@ -189,13 +190,16 @@ class BestBookCollector:
         started: datetime,
         received: datetime,
         fence: Callable[[Connection], None],
+        *,
+        closing: bool,
     ) -> tuple[int, int]:
-        """Store one game's lines; raises ``_ClosingTaken``, storing nothing,
-        when its closing snapshot exists by the time the write commits."""
+        """Store one game's lines, as its closing snapshot when ``closing``
+        and populated; raises ``_ClosingTaken``, storing nothing, when the
+        game's closing snapshot exists by the time the write commits."""
 
         def guarded(connection: Connection) -> None:
             fence(connection)
-            if _closing_taken(connection, item.game_id, tip):
+            if closed_games(connection, {item.game_id: tip}):
                 raise _ClosingTaken()
 
         parsed = lines.parsed
@@ -222,11 +226,12 @@ class BestBookCollector:
             completed_at=received,
             cost=None,
             remaining=None,
-            is_closing=False,
+            # An empty answer is no close: the next beat in the window retries.
+            is_closing=closing and populated,
             quotes=quotes,
             unresolved_count=missing,
-            # No line from any of the five books: props are not posted yet,
-            # which contradicts nothing stored.
+            # No line from any of its books: props are not posted yet, which
+            # contradicts nothing stored.
             outcome="complete" if populated else "empty",
             commence_time=item.event.commence_time,
             replace_latest=populated,
@@ -302,21 +307,6 @@ class BestBookCollector:
                 except IntegrityError:
                     pass
             connection.execute(update(table).where(table.c.state_key == STATE_KEY).values(**values))
-
-
-def _closing_taken(connection: Connection, game_id: str, tip: datetime) -> bool:
-    polls = OddsApiPoll.__table__
-    taken = connection.execute(
-        select(polls.c.commence_time).where(
-            polls.c.canonical_game_id == game_id,
-            polls.c.is_closing.is_(True),
-            polls.c.outcome.in_(("complete", "empty")),
-        )
-    ).scalars()
-    return any(
-        commence is not None and abs(assume_utc(commence) - tip) <= CLOSING_TIP_TOLERANCE
-        for commence in taken
-    )
 
 
 __all__ = ["PROVIDER", "STATE_KEY", "BestBookCollector", "BestBookOutcome"]

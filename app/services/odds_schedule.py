@@ -35,8 +35,8 @@ TIER_REEVALUATION = timedelta(hours=1)
 #: No call may leave fewer credits than this: ``x-requests-remaining`` never
 #: reaches 0 because of this job.
 MIN_REMAINING_AFTER_CALL = 1
-#: BestBook serves the day and final windows while its last live success is
-#: at most this old (crf04/statsplus#530); after that the Odds API resumes.
+#: BestBook serves its windows while its last live success is at most this
+#: old (crf04/statsplus#530, #533); after that the Odds API resumes them.
 BESTBOOK_HEALTHY_FOR = timedelta(minutes=15)
 
 
@@ -51,7 +51,7 @@ _TIER_ORDER = (Tier.NORMAL, Tier.DEGRADED, Tier.CLOSING, Tier.HALTED)
 
 
 class LineSource(str, Enum):
-    """Who polls the five books in the windows BestBook can serve."""
+    """Who polls the sportsbook windows BestBook can serve."""
 
     BESTBOOK = "bestbook"
     ODDS_API = "odds_api"
@@ -85,8 +85,9 @@ class Window:
     #: One populated (paid) poll ends the window for the game; empty answers
     #: are free and repeat at the cadence.
     once: bool = False
-    #: BestBook polls this window every beat, and while it is healthy the
-    #: Odds API polls it for the books BestBook does not serve.
+    #: BestBook polls this window every beat (a ``once`` window until its
+    #: populated poll is stored), and while BestBook is healthy the Odds API
+    #: skips it.
     bestbook: bool = False
 
 
@@ -96,13 +97,15 @@ class Window:
 #: (a noon tip's day window).  Outside every window nothing is polled: 02:00
 #: to 10:00 ET on tip day, and before the night window.
 WINDOWS = (
-    # Zero spacing: every beat until the snapshot is taken (closing_done).
+    # Zero spacing: every beat until the snapshot is taken (closing_done), by
+    # BestBook while it is healthy and by the Odds API otherwise.
     Window(
         "closing",
         lambda tip: tip - CLOSING_OPENS,
         lambda tip: tip - CLOSING_CLOSES,
         {Tier.NORMAL: timedelta(0), Tier.DEGRADED: timedelta(0), Tier.CLOSING: timedelta(0)},
         once=True,
+        bestbook=True,
     ),
     Window(
         "final",
@@ -118,13 +121,15 @@ WINDOWS = (
         {Tier.NORMAL: HOURLY},
         bestbook=True,
     ),
-    # Books post opening lines the evening before; one populated poll keeps them.
+    # Books post opening lines the evening before; one populated Odds API
+    # poll keeps them, and BestBook, being flat-rate, polls every beat.
     Window(
         "night",
         lambda tip: _eastern(tip, -1, 22),
         lambda tip: _eastern(tip, 0, 2),
         {Tier.NORMAL: HOURLY, Tier.DEGRADED: HOURLY},
         once=True,
+        bestbook=True,
     ),
 )
 
@@ -154,12 +159,11 @@ def window_at(tip: datetime, now: datetime) -> Span | None:
     return next((span for span in _spans(tip) if span.opens <= now < span.closes), None)
 
 
-def bestbook_due(tip: datetime, now: datetime) -> bool:
-    """Whether BestBook polls a game with this tip at ``now``: every beat of
-    the day and final windows, up to the closing snapshot."""
+def bestbook_window(tip: datetime, now: datetime) -> Span | None:
+    """The window in which BestBook polls a game with this tip at ``now``, if any."""
 
     span = window_at(tip, now)
-    return span is not None and span.window.bestbook
+    return span if span is not None and span.window.bestbook else None
 
 
 def _populated_in(span: Span, last_populated_at: datetime | None) -> bool:
@@ -396,7 +400,7 @@ __all__ = [
     "Span",
     "Tier",
     "Window",
-    "bestbook_due",
+    "bestbook_window",
     "budget_needs",
     "evaluate_tier",
     "line_source",

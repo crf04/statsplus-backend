@@ -10,7 +10,7 @@ archive.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -38,6 +38,9 @@ BOOK_LINE_CATEGORIES = tuple(MARKET_CATEGORIES.values())
 #: A quote read longer ago than this before its game starts is stale
 #: (crf04/statsplus#496).
 BOOK_STALE_AFTER = timedelta(minutes=60)
+#: A closing poll closes its game for a tip this close to the one it was
+#: taken against; a postponement moves the tip further and reopens the game.
+CLOSING_TIP_TOLERANCE = timedelta(hours=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,6 +337,31 @@ def _iso_z(value: datetime) -> str:
     return assume_utc(value).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def closed_games(connection: Connection, tips: Mapping[str, datetime]) -> set[str]:
+    """The games of ``tips`` (``{game id: tip}``) whose closing poll is taken.
+
+    A closing poll from any source counts (BestBook's or the Odds API's,
+    complete or empty), so each game has one closing poll whoever took it.
+    """
+
+    if not tips:
+        return set()
+    polls = OddsApiPoll.__table__
+    taken = connection.execute(
+        select(polls.c.canonical_game_id, polls.c.commence_time).where(
+            polls.c.canonical_game_id.in_(sorted(tips)),
+            polls.c.is_closing.is_(True),
+            polls.c.outcome.in_(("complete", "empty")),
+        )
+    )
+    return {
+        str(game_id)
+        for game_id, commence in taken
+        if commence is not None
+        and abs(assume_utc(commence) - assume_utc(tips[str(game_id)])) <= CLOSING_TIP_TOLERANCE
+    }
+
+
 def quote_updated_at(row: Any) -> datetime:
     """When a latest row's quote was last read: the book's market update, else our poll."""
 
@@ -423,12 +451,14 @@ class SportsbookQuoteReader:
 __all__ = [
     "BOOK_LINE_CATEGORIES",
     "BOOK_STALE_AFTER",
+    "CLOSING_TIP_TOLERANCE",
     "SPORTSBOOK_BOOKS",
     "PollWrite",
     "ResolvedQuote",
     "SportsbookQuoteReader",
     "SportsbookQuoteStore",
     "build_market_entry",
+    "closed_games",
     "is_stale_read",
     "quote_updated_at",
 ]
