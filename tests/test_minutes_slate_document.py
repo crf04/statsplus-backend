@@ -65,6 +65,8 @@ REFUSALS = [
         _set("games", [{"away": "NYK", "home": "CHA", "tip_at": None}] * 21), "games", id="games-cap"
     ),
     pytest.param(_set("games", 0, "home", "XXX"), "games[0].home", id="game-tricode"),
+    pytest.param(_set("games", 0, "home", []), "games[0].home", id="game-tricode-unhashable"),
+    pytest.param(_set("flags", 0, "team", {}), "flags[0].team", id="flag-tricode-unhashable"),
     pytest.param(_set("games", 0, "tip_at", "7pm"), "games[0].tip_at", id="tip-format"),
     pytest.param(
         _set("games", 1, "tip_at", "2026-12-10T18:00:00-05:00"), "games[1].tip_at", id="games-unsorted"
@@ -175,6 +177,8 @@ REFUSALS = [
     pytest.param(_set("flags", [minutes_slate()["flags"][0]] * 121), "flags", id="flags-cap"),
     pytest.param(_set("flags", 0, "team", "tor"), "flags[0].team", id="flag-tricode"),
     pytest.param(_set("flags", 0, "gap", "-12"), "flags[0].gap", id="flag-number"),
+    pytest.param(_set("flags", 0, "gap", 10**400), "flags[0].gap", id="flag-number-huge-int"),
+    pytest.param(_set("flags", 0, "gap", 1001.0), "flags[0].gap", id="flag-number-too-large"),
     pytest.param(_set("flags", 0, "changed", None), "flags[0].changed", id="flag-changed-bool"),
     # swings
     pytest.param(_set("swings", [minutes_slate()["swings"][0]] * 61), "swings", id="swings-cap"),
@@ -185,6 +189,7 @@ REFUSALS = [
     pytest.param(_set("score", "flag_hits", 35), "score.flag_hits", id="flag-hits-over-flags"),
     pytest.param(_set("score", "players", -1), "score.players", id="players-negative"),
     pytest.param(_set("score", "players", 2.5), "score.players", id="players-not-integer"),
+    pytest.param(_set("score", "players", 10**400), "score.players", id="players-huge"),
     pytest.param(_set("score", "read", "4.0"), "score.read", id="read-not-number"),
 ]
 

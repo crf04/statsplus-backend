@@ -124,5 +124,9 @@ def put_report_featured(report_id):
 @require_admin
 @route_error_boundary("Failed to store the Minutes Slate.")
 def put_minutes_slate(slate_date):
-    minutes_slate_service.store(parse_slate_date(slate_date), request.get_json(silent=True))
+    try:
+        document = request.get_json(silent=True)
+    except RecursionError as error:
+        raise InvalidInputError("body is nested too deeply.", public_details={"path": "body"}) from error
+    minutes_slate_service.store(parse_slate_date(slate_date), document)
     return jsonify({"date": slate_date, "stored": True})

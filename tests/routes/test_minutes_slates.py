@@ -164,6 +164,19 @@ def test_a_body_that_is_not_json_is_refused(client, signed_in):
     assert response.get_json()["error"]["details"] == {"path": "body"}
 
 
+def test_a_deeply_nested_body_is_refused_not_crashed(client, signed_in, engine):
+    response = client.put(
+        "/api/admin/minutes/slates/2026-12-10",
+        data="[" * 5000 + "0" + "]" * 5000,
+        content_type="application/json",
+        headers=signed_in(admin=True),
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"]["details"] == {"path": "body"}
+    assert _rows(engine) == []
+
+
 def test_pushing_needs_a_token_and_the_admin_claim(client, signed_in, engine):
     signed_in()
 

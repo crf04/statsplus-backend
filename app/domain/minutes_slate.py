@@ -11,7 +11,6 @@ other caller text.
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Mapping
 from datetime import date, datetime
@@ -30,6 +29,8 @@ MAX_NAME = 80
 MAX_WHY = 600
 MAX_MINUTES = 60
 MAX_ACTUAL = 70
+MAX_COUNT = 1_000_000
+MAX_MAGNITUDE = 1_000
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -251,7 +252,7 @@ def _name(value: Any, path: str) -> str:
 
 
 def _tricode(value: Any, path: str) -> str:
-    if value not in NBA_TEAM_TRICODES:
+    if not isinstance(value, str) or value not in NBA_TEAM_TRICODES:
         raise _refuse(path, "must be an NBA tricode")
     return value
 
@@ -267,14 +268,16 @@ def _is_integer(value: Any) -> bool:
 
 
 def _count(value: Any, path: str) -> int:
-    if not _is_integer(value) or value < 0:
-        raise _refuse(path, "must be an integer of at least 0")
+    if not _is_integer(value) or not 0 <= value <= MAX_COUNT:
+        raise _refuse(path, f"must be an integer between 0 and {MAX_COUNT}")
     return value
 
 
 def _number(value: Any, path: str, maximum: float | None = None) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, int | float):
         raise _refuse(path, "must be a number")
+    if not -MAX_MAGNITUDE <= value <= MAX_MAGNITUDE:  # also refuses NaN and infinities
+        raise _refuse(path, f"must be between -{MAX_MAGNITUDE} and {MAX_MAGNITUDE}")
     if maximum is not None and not 0 <= value <= maximum:
         raise _refuse(path, f"must be between 0 and {maximum}")
     return value
