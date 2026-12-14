@@ -211,6 +211,7 @@ def _register_blueprints(app: Flask) -> None:
         matchups_bp,
     )
     from app.routes.health_routes import health_bp, liveness_bp
+    from app.routes.minutes_routes import minutes_bp
     from app.routes.nl_routes import nl_bp
     from app.routes.on_off_routes import on_off_bp
     from app.routes.player_routes import player_bp
@@ -238,6 +239,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(usage_bp, url_prefix="/api/usage")
     app.register_blueprint(report_bp, url_prefix="/api/reports")
     app.register_blueprint(research_bp, url_prefix="/api/research")
+    app.register_blueprint(minutes_bp, url_prefix="/api/minutes")
 
 
 def _register_rate_limiting(app: Flask) -> None:

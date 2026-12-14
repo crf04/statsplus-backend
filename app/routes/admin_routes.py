@@ -1,10 +1,11 @@
-"""Admin routes for the beta sign-up switch, the waitlist, research activity and reports."""
+"""Admin routes for the beta sign-up switch, the waitlist, research activity, reports and Minutes Slates."""
 
 import re
 from datetime import date
 
 from flask import Blueprint, jsonify, request
 
+from app.domain.minutes_slate import parse_slate_date
 from app.errors import InvalidInputError, route_error_boundary
 from app.models.user import ACCESS_ACTIVE, ACCESS_WAITLISTED
 from app.services.research_activity import report_id
@@ -17,6 +18,7 @@ admin_bp = Blueprint("admin", __name__)
 user_service = CurrentAppService("user")
 research_activity_service = CurrentAppService("research_activity")
 report_service = CurrentAppService("report")
+minutes_slate_service = CurrentAppService("minutes_slate")
 
 _LISTABLE_STATUSES = (ACCESS_WAITLISTED, ACCESS_ACTIVE)
 
@@ -116,3 +118,11 @@ def put_report_featured(report_id):
     if not isinstance(body, dict) or not isinstance(body.get("featured"), bool):
         raise InvalidInputError('Body must be {"featured": true|false}.')
     return jsonify({"success": True, "report": report_service.set_featured(report_id, body["featured"])})
+
+
+@admin_bp.route("/minutes/slates/<slate_date>", methods=["PUT"])
+@require_admin
+@route_error_boundary("Failed to store the Minutes Slate.")
+def put_minutes_slate(slate_date):
+    minutes_slate_service.store(parse_slate_date(slate_date), request.get_json(silent=True))
+    return jsonify({"date": slate_date, "stored": True})

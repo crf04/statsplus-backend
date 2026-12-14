@@ -84,6 +84,7 @@ class ApplicationDependencies:
     research_activity_service: Any | None = None
     usage_event_service: Any | None = None
     report_service: Any | None = None
+    minutes_slate_service: Any | None = None
     on_off_service: Any | None = None
     rotation_repository: Any | None = None
     rotation_service: Any | None = None
@@ -192,6 +193,7 @@ def build_dependencies(
     )
     from app.services.matchup_selection import MatchupSelectionService
     from app.services.matchup_snapshot import capture_matchup_labels
+    from app.services.minutes_slates import MinutesSlateService
     from app.services.nl_service import NLService
     from app.services.on_off import OnOffService
     from app.services.player_archetype_repository import PlayerArchetypeRepository
@@ -1024,6 +1026,7 @@ def build_dependencies(
         research_activity_service=ResearchActivityService(engine, counting=not demo_database),
         usage_event_service=UsageEventService(engine, recording=not demo_database),
         report_service=ReportService(engine),
+        minutes_slate_service=MinutesSlateService(engine),
         slate_board_service=slate_board_service,
     )
 
