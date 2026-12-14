@@ -288,7 +288,10 @@ def test_a_fill_waits_for_a_concurrent_rewrite_and_then_checks_what_it_committed
         for _ in range(200):
             with engine.connect() as connection:
                 waiting = connection.execute(
-                    text("SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    text(
+                        "SELECT COUNT(*) FROM pg_stat_activity "
+                        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
                 ).scalar()
             if waiting:
                 break

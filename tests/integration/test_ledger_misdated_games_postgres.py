@@ -165,7 +165,10 @@ def wait_for_lock_wait(engine, worker):
     with engine.connect() as connection:
         while worker.is_alive() and time.monotonic() < deadline:
             waiting = connection.execute(
-                text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
             ).scalar_one()
             if waiting:
                 return
