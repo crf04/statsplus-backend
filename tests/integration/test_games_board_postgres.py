@@ -11,7 +11,6 @@ from sqlalchemy.dialects import postgresql
 
 from app.migrations import run_migrations
 from app.providers.dfs import MarketVariant, NBAMarketQuery
-from app.providers.odds_api import BOOK_ALLOWLIST
 from app.providers.registry import dfs_provider_names
 from app.services.line_moves import book_histories
 from app.services.projection_archive import (
@@ -20,6 +19,7 @@ from app.services.projection_archive import (
     ProjectionArchiveReadScope,
     _with_priced_other_lines,
 )
+from app.services.sportsbook_quotes import SPORTSBOOK_BOOKS
 from app.services.statistic_catalog import StatisticCatalog
 from tests.routes.test_games_board import (
     BOS,
@@ -404,7 +404,7 @@ def test_the_book_history_read_scans_only_the_requested_games(dependencies):
             Capturing(connection),
             game_ids=[LATER],
             market="PTS",
-            books=sorted(BOOK_ALLOWLIST),
+            books=sorted(SPORTSBOOK_BOOKS),
             posted=(),
         )
         compiled = statements[0].compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})

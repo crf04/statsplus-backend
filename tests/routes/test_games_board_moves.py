@@ -11,7 +11,6 @@ from sqlalchemy import create_engine, insert
 from app.migrations import run_migrations
 from app.models.athlete_catalog import AthleteCatalog
 from app.providers.dfs import MarketVariant
-from app.providers.odds_api import BOOK_ALLOWLIST
 from app.providers.registry import dfs_provider_names
 from app.services.athlete_catalog_service import AthleteCatalogReader
 from app.services.event_catalog_service import EventCatalogService
@@ -215,7 +214,17 @@ def test_a_book_line_that_moved_and_moved_back_shows_its_open_and_previous_value
 
 def test_the_board_names_the_sources_with_line_history(moves_board, client):
     _status, body = _get(client, "date=2026-01-15&market=PTS&moves=true")
-    assert body["moves_sources"] == sorted(BOOK_ALLOWLIST)
+    assert body["moves_sources"] == [
+        "betmgm",
+        "betrivers",
+        "draftkings",
+        "fanatics",
+        "fanduel",
+        "hardrockbet",
+        "pinnacle",
+        "prophetx",
+        "williamhill_us",
+    ]
 
     _status, body = _get(client, "date=2026-01-15&market=PTS&moves=true&sources=dabble")
     assert body["moves_sources"] == []

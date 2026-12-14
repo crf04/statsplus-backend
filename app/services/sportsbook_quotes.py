@@ -24,8 +24,14 @@ from app.models.sportsbook_odds import (
     SportsbookPropLatest,
     SportsbookPropQuote,
 )
+from app.providers.bestbook import SERVED_BOOKS
 from app.providers.odds_api import BOOK_ALLOWLIST, MARKET_CATEGORIES
 from app.services.request_reads import read_connection
+
+#: Every book the store holds and the readers serve: the Odds API's regulated
+#: ``us`` books and BestBook's (crf04/statsplus#533).  The Odds API still
+#: keeps only its own ``BOOK_ALLOWLIST``.
+SPORTSBOOK_BOOKS = BOOK_ALLOWLIST | SERVED_BOOKS
 
 #: The categories ``book_lines`` may carry, in contract order.
 BOOK_LINE_CATEGORIES = tuple(MARKET_CATEGORIES.values())
@@ -349,7 +355,7 @@ def build_market_entry(rows: Iterable[Any], *, now: datetime, started: bool) -> 
     (``is_stale_read`` at ``now``) is listed but never flagged.
     """
 
-    rows = [row for row in rows if row.book in BOOK_ALLOWLIST]
+    rows = [row for row in rows if row.book in SPORTSBOOK_BOOKS]
     if not rows:
         return None
     rows.sort(key=lambda row: (float(row.line), row.book))
@@ -393,7 +399,7 @@ class SportsbookQuoteReader:
             return active.execute(
                 select(latest).where(
                     latest.c.canonical_game_id.in_(sorted({str(game_id) for game_id in game_ids})),
-                    latest.c.book.in_(sorted(BOOK_ALLOWLIST)),
+                    latest.c.book.in_(sorted(SPORTSBOOK_BOOKS)),
                     latest.c.market_category.in_(BOOK_LINE_CATEGORIES),
                 )
             ).all()
@@ -417,6 +423,7 @@ class SportsbookQuoteReader:
 __all__ = [
     "BOOK_LINE_CATEGORIES",
     "BOOK_STALE_AFTER",
+    "SPORTSBOOK_BOOKS",
     "PollWrite",
     "ResolvedQuote",
     "SportsbookQuoteReader",

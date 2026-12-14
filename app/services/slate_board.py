@@ -23,7 +23,6 @@ from app.domain.nba_events import is_final_event, is_started_event
 from app.domain.slate_time import slate_day_bounds_utc
 from app.domain.utc import assume_utc, parse_utc_iso
 from app.errors import InvalidInputError, ProviderUnavailableError
-from app.providers.odds_api import BOOK_ALLOWLIST
 from app.providers.registry import dfs_provider_names
 from app.services.injury_listing import slate_events
 from app.services.line_moves import book_histories, moves_of, pulled_value
@@ -32,12 +31,17 @@ from app.services.posted_lines import line_labels
 from app.services.publication_snapshot_calls import call_with_read_scope
 from app.services.request_reads import request_read_scope
 from app.services.research_season import schedule_season
-from app.services.sportsbook_quotes import build_market_entry, is_stale_read, quote_updated_at
+from app.services.sportsbook_quotes import (
+    SPORTSBOOK_BOOKS,
+    build_market_entry,
+    is_stale_read,
+    quote_updated_at,
+)
 
 #: The report statuses a board row names; ``Available`` and no entry are ``null``.
 BOARD_INJURY_STATUSES = frozenset({"Out", "Doubtful", "Questionable", "Probable"})
 #: Every name ``sources`` accepts: the DFS and prediction-market providers and the served books.
-BOARD_SOURCES = frozenset(dfs_provider_names()) | BOOK_ALLOWLIST
+BOARD_SOURCES = frozenset(dfs_provider_names()) | SPORTSBOOK_BOOKS
 
 
 def _iso_z(value: Any) -> str:
@@ -151,7 +155,7 @@ class SlateBoardService:
         # Without a reader the board shows no book lines, so it serves no book history either.
         history_books = sorted(
             book
-            for book in BOOK_ALLOWLIST
+            for book in SPORTSBOOK_BOOKS
             if self.sportsbook_reader is not None and (sources is None or book in sources)
         )
         if self.event_catalog is None:

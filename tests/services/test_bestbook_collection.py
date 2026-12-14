@@ -109,6 +109,7 @@ def test_a_beat_stores_bestbooks_main_lines_under_the_stored_book_keys(december)
             ("betmgm", 17.5, -105, -125),
             ("betrivers", 17.5, -108, -125),
             ("draftkings", 17.5, -115, -111),
+            ("pinnacle", 17.5, -126, -105),
             ("fanatics", 18.5, -105, -125),
             ("fanduel", 18.5, 100, -132),
         ],

@@ -38,7 +38,8 @@ from app.models.closing_lines import ClosingLine, ClosingLinePurchase, ClosingLi
 from app.models.event_catalog import EventCatalogEntry
 from app.models.player_game_log import PlayerGameLog
 from app.models.sportsbook_odds import OddsApiPoll, SportsbookPropQuote
-from app.providers.odds_api import BOOK_ALLOWLIST, MARKET_CATEGORIES, ParsedEventOdds
+from app.providers.odds_api import MARKET_CATEGORIES, ParsedEventOdds
+from app.services.sportsbook_quotes import SPORTSBOOK_BOOKS
 
 logger = logging.getLogger(__name__)
 
@@ -65,9 +66,12 @@ LIVE_CLOSING_FIRST_SEASON = "2026-27"
 
 #: Which book's line is kept when several posted the same player: DraftKings,
 #: then FanDuel (crf04/statsplus#216), then the remaining regulated ``us``
-#: books of ``BOOK_ALLOWLIST`` in this fixed order (roughly by US handle:
-#: BetMGM, Caesars, BetRivers, Fanatics).  Offshore books are never requested
-#: by name and are dropped by the allowlist before this order is consulted.
+#: books in this fixed order (roughly by US handle: BetMGM, Caesars,
+#: BetRivers, Fanatics), then BestBook's other books (crf04/statsplus#533):
+#: Hard Rock, a regulated sportsbook, then Pinnacle, then the ProphetX
+#: exchange, whose main line is inferred from a ladder.  Any other book a
+#: response carries is dropped by its source's allowlist before this order is
+#: consulted.
 BOOK_ORDER: tuple[str, ...] = (
     "draftkings",
     "fanduel",
@@ -75,9 +79,12 @@ BOOK_ORDER: tuple[str, ...] = (
     "williamhill_us",
     "betrivers",
     "fanatics",
+    "hardrockbet",
+    "pinnacle",
+    "prophetx",
 )
-if set(BOOK_ORDER) != set(BOOK_ALLOWLIST) or len(BOOK_ORDER) != len(BOOK_ALLOWLIST):
-    raise RuntimeError("BOOK_ORDER must rank exactly the books of BOOK_ALLOWLIST")
+if set(BOOK_ORDER) != SPORTSBOOK_BOOKS or len(BOOK_ORDER) != len(SPORTSBOOK_BOOKS):
+    raise RuntimeError("BOOK_ORDER must rank exactly the books of SPORTSBOOK_BOOKS")
 
 #: A player counts toward coverage with at least this many minutes.
 COVERAGE_MINUTES = 20
