@@ -5137,9 +5137,11 @@ every beat, before the Odds API plans, under the same lease and fence. The
 night window is polled every beat, not once, because BestBook costs nothing
 per call. The window is read when the lines request starts and again when the
 answer arrives: a read requested before the closing window and answered in
-it, or a closing read answered after it, is dropped. A populated read in the
-closing window is the game's closing snapshot (`is_closing` on the poll and on
-every row of its eight books); an empty one is not, and the next beat in the
+it, or a closing read answered after it, is dropped. A read in the closing
+window that stores at least one quote is the game's closing snapshot
+(`is_closing` on the poll and on every row of its eight books, `commence_time`
+the scheduled tip the window was timed from); a read with no stored quote
+(nothing posted, or no group with a main line) is not, and the next beat in the
 window retries. Every BestBook write refuses a game whose closing poll exists
 (`sportsbook_quotes.closed_games`: a closing poll from either source for a
 tip within an hour of the scheduled one), so the snapshot is the last write

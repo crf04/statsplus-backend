@@ -21,6 +21,7 @@ import requests
 from sqlalchemy import select
 
 from app.config.settings import OddsApiSettings
+from app.domain.utc import assume_utc
 from app.models.sportsbook_odds import (
     OddsApiPoll,
     OddsApiQuotaState,
@@ -593,6 +594,49 @@ def test_an_empty_closing_read_is_no_close_and_the_next_beat_retries(tmp_path):
         ("complete", True),
     ]
     assert _lebron_points_latest(world) == [("draftkings", 30.5, True)]
+
+
+def test_a_closing_read_with_no_usable_main_line_is_no_close_and_the_next_beat_retries(tmp_path):
+    # DraftKings posts only the over at tip-8, so the group has no main line.
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_8M])
+    one_sided = _lebron_points(30.5)
+    one_sided["lines"][0]["prices"] = one_sided["lines"][0]["prices"][:1]
+    session = Session(LAL_DEN_EVENTS, one_sided)
+    coordinator = world.coordinator(FakeClient(), bestbook=world.bestbook_collector(session))
+    coordinator.run()
+
+    session.lines = FakeResponse(200, _lebron_points(30.5))
+    world.clock[0] = TIP_MINUS_8M + timedelta(minutes=1)
+    coordinator.run()
+
+    assert [(row["is_closing"], row["quote_count"]) for row in _bestbook_polls(world)] == [
+        (False, 0),
+        (True, 1),
+    ]
+    with world.engine.connect() as connection:
+        assert list(applicable_closing_polls(connection, [GAME_ID])) == [GAME_ID]
+
+
+def test_a_postponed_game_closes_once_on_its_new_tip_whatever_bestbooks_stale_start(tmp_path):
+    # The catalog moves the tip two hours later; BestBook still lists the old start.
+    new_tip = TIP + timedelta(hours=2)
+    world = build_world(tmp_path, clock_holder=[TIP_MINUS_8M + timedelta(hours=2)])
+    world.catalog_service.repository.publish(
+        SEASON,
+        pd.DataFrame([event_row(GAME_ID, DEN, "Nuggets", "DEN", LAL, "Lakers", "LAL", new_tip)]),
+        world.clock[0],
+    )
+    session = Session(LAL_DEN_EVENTS, _lebron_points(30.5))
+    coordinator = world.coordinator(FakeClient(events=[]), bestbook=world.bestbook_collector(session))
+    coordinator.run()
+    world.clock[0] += timedelta(minutes=1)
+    coordinator.run()
+
+    assert [(row["is_closing"], assume_utc(row["commence_time"])) for row in _bestbook_polls(world)] == [
+        (True, new_tip)
+    ]
+    with world.engine.connect() as connection:
+        assert list(applicable_closing_polls(connection, [GAME_ID])) == [GAME_ID]
 
 
 def test_lines_answered_after_the_closing_window_opens_are_never_stored(tmp_path):

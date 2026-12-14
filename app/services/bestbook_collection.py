@@ -226,14 +226,18 @@ class BestBookCollector:
             completed_at=received,
             cost=None,
             remaining=None,
-            # An empty answer is no close: the next beat in the window retries.
-            is_closing=closing and populated,
+            # A close needs stored quotes: an answer with none (nothing posted,
+            # or no group with a main line) is no close, and the next beat in
+            # the window retries.
+            is_closing=closing and bool(quotes),
             quotes=quotes,
             unresolved_count=missing,
             # No line from any of its books: props are not posted yet, which
             # contradicts nothing stored.
             outcome="complete" if populated else "empty",
-            commence_time=item.event.commence_time,
+            # The scheduled tip the windows were timed from, so a close is found
+            # by the game's tip even when BestBook still lists an old start.
+            commence_time=tip,
             replace_latest=populated,
             books=SERVED_BOOKS,
             fence=guarded,
