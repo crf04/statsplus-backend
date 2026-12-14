@@ -10,9 +10,9 @@ with the time it was stored (the evening before, for a book's opening line),
 or for a line first posted later, its first value.  A
 value equal to the one before it is a re-post, never a move.  A pull writes no
 row, so when a book last showed a pulled line is not stored; a pulled entry
-carries when its last value was first stored instead.  A book's night poll is
-its only one before 00:00 ET, so no line it posted is pulled before the day
-begins.
+carries when its last value was first stored instead.  A line pulled before
+00:00 ET (BestBook polls the night window every beat) is reported as pulled
+too, with its last value from the evening before.
 """
 
 from __future__ import annotations

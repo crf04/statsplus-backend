@@ -5015,7 +5015,7 @@ service has `ODDS_API_ENABLED=true` to serve the stored `book_lines`.
 projection archive (next section, crf04/statsplus#215). Never both: a request
 costs unique markets x regions.
 
-Sportsbook Over/Under prices come from The Odds API v4 and, for five books,
+Sportsbook Over/Under prices come from The Odds API v4 and, for eight books,
 BestBook (see **BestBook** below), and are a separate store
 from the DFS Projection archive and registry (crf04/statsplus#185 section 6):
 two-sided prices are native columns, the book is a column rather than a
@@ -5034,16 +5034,19 @@ beat (every 5 min, its own Railway cron service: scripts/collect_odds.py)
   → lease row "odds" in projection_collection_leases (own fence)
   → BestBook first, when BESTBOOK_API_KEY is set (crf04/statsplus#530):
     GET /v1/events?league=nba → EventResolver (provider "bestbook", tricodes)
-    → for each game in its day or final window: GET /v1/events/{id}/lines
+    → for each game in its night, day, final or closing window:
+      GET /v1/events/{id}/lines
     → main lines → roster-scoped AthleteResolver (provider "bestbook")
-    → one transaction: odds_api_polls (cost NULL) + sportsbook_prop_quotes
-      + sportsbook_prop_latest for its five books only
+    → one transaction: odds_api_polls (cost NULL; is_closing in the closing
+      window) + sportsbook_prop_quotes + sportsbook_prop_latest for its eight
+      books only, refused once the game's closing poll exists
     → row "bestbook" of odds_api_quota_state: last live success, failures
     → line_source(): "bestbook" while that success is at most 15 min old
   → GET /events for the next 36h (free) → EventResolver → canonical game
   → plan_cycle: tier + due calls from poll history and odds_api_quota_state
   → GET /events/{id}/odds (5 credits when props exist; empty responses are free;
-    day and final polls are skipped while BestBook is healthy)
+    every poll is skipped while BestBook is healthy, and a closing poll once
+    either source took the game's)
   → roster-scoped AthleteResolver (provider "oddsapi", ids "name:<folded>")
   → one transaction: odds_api_polls + sportsbook_prop_quotes (history, only on
     change, plus every closing snapshot) + sportsbook_prop_latest
@@ -5082,8 +5085,8 @@ empty response costs nothing.
 | `final` | tip-3 hours to tip-10 minutes | every 30 minutes | every 30 minutes |
 | `closing` | tip-10 to tip-5 minutes | one fetch | one fetch |
 
-While BestBook is healthy (below), the `day` and `final` rows are planned but
-not called; BestBook polls those windows every beat instead.
+While BestBook is healthy (below), every row is planned but not called;
+BestBook polls those windows every beat instead (crf04/statsplus#533).
 
 A later window takes precedence and cuts an earlier one short, so a noon tip
 polls every 30 minutes from 9:00 ET and has no `day` window. The night pull
@@ -5103,46 +5106,66 @@ call, so a monthly reset reopens it): `normal` and `degraded` as above,
 exponentially (1 to 30 minutes). Tier changes and quota below 25% and 10% of
 the plan log a structured line and mirror to Sentry.
 
-**BestBook (crf04/statsplus#530).** BestBook (`https://api.bestbook.app`, a
-flat monthly plan, 300 requests in a burst refilling at 5 per second) is the
-source of DraftKings, FanDuel, BetMGM, BetRivers and Fanatics lines while it is
-healthy. `app/providers/bestbook.py` maps its book ids onto the stored keys
-(`dk`→`draftkings`, `fd`→`fanduel`, `mgm`→`betmgm`, `brs`→`betrivers`,
-`fan`→`fanatics`) and returns the Odds API parser's `ParsedEventOdds`, so the
-store, closing lines and readers are shared. BestBook lists every alternate
-line as its own line priced on one side; `main_line` keeps the one line a book
-prices both ways (`yes` over, `no` under), and a (book, player, market) group
-with none or several is omitted and counted (`no_main_line_omitted`,
-`multi_line_omitted`), never guessed. Only `period: "full"` lines of the eight
-markets are read, and a response with `live: false` stores nothing.
-`app/services/bestbook_collection.py` polls every game in the `day` or `final`
-window on every beat, before the Odds API plans, under the same lease and
-fence. A BestBook poll removes stale latest rows of its five books only, so
-Caesars (`williamhill_us`) stays as the Odds API last wrote it (its night
-poll or a fallback poll).
+**BestBook (crf04/statsplus#530, #533).** BestBook (`https://api.bestbook.app`,
+a flat monthly plan, 300 requests in a burst refilling at 5 per second) is the
+source of DraftKings, FanDuel, BetMGM, BetRivers, Fanatics, Hard Rock,
+Pinnacle and ProphetX lines, and of every game's closing snapshot, while it is
+healthy. `app/providers/bestbook.py` holds one registry, `BOOKS`, from each
+BestBook book id to its stored key and its main-line rule (`dk`→`draftkings`,
+`fd`→`fanduel`, `mgm`→`betmgm`, `brs`→`betrivers`, `fan`→`fanatics`,
+`hr`→`hardrockbet`, `pin`→`pinnacle`, `px`→`prophetx`), and returns the Odds
+API parser's `ParsedEventOdds`, so the store, closing lines and readers are
+shared. BestBook lists every alternate line as its own line priced on one
+side. A sportsbook's rule (`single_two_sided`) keeps the one line it prices
+both ways (`yes` over, `no` under). ProphetX is an exchange that prices
+several lines both ways, so its rule (`closest_to_even`) keeps the two-sided
+line whose over and under implied probabilities are closest to even, among
+lines whose implied probabilities sum to at most 1.15; on the 2026-12-02 probe
+(11 games) that kept 974 of 1,307 groups, 85% on the DK/FD/Fanatics/MGM/Hard
+Rock consensus line and 92% within a point. A (book, player, market) group
+with no main line, or with several (a tie for ProphetX), is omitted and
+counted (`no_main_line_omitted`, `multi_line_omitted`), never guessed. Only
+`period: "full"` lines of the eight markets are read, and a response with
+`live: false` stores nothing. The Odds API keeps only its own six books
+(`odds_api.BOOK_ALLOWLIST`, unchanged); `sportsbook_quotes.SPORTSBOOK_BOOKS`,
+the union, is what the store holds and the readers serve, and
+`closing_lines.BOOK_ORDER` ranks exactly those nine.
+
+`app/services/bestbook_collection.py` polls every game in a window whose
+`Window.bestbook` is set (all four: `night`, `day`, `final` and `closing`) on
+every beat, before the Odds API plans, under the same lease and fence. The
+night window is polled every beat, not once, because BestBook costs nothing
+per call. The window is read when the lines request starts and again when the
+answer arrives: a read requested before the closing window and answered in
+it, or a closing read answered after it, is dropped. A populated read in the
+closing window is the game's closing snapshot (`is_closing` on the poll and on
+every row of its eight books); an empty one is not, and the next beat in the
+window retries. Every BestBook write refuses a game whose closing poll exists
+(`sportsbook_quotes.closed_games`: a closing poll from either source for a
+tip within an hour of the scheduled one), so the snapshot is the last write
+and no second closing poll is stored. A BestBook poll removes stale latest
+rows of its eight books only, so Caesars (`williamhill_us`) stays as the Odds
+API last wrote it.
 
 BestBook's health is one persisted fact, the completion of its last beat that
 listed events and fetched every due game with `live: true` (row `bestbook` of
 `odds_api_quota_state`, `observed_at`). `odds_schedule.line_source` reads it:
-within 15 minutes BestBook is the source of its five books, and the Odds API's
-`day` and `final` polls, still planned by the same tiers and credit guard, are
-skipped, so the day spends no Odds API credit and Caesars is not refreshed
-between the night poll and the closing snapshot; older (a 401, a 404 or 5xx on
-any due game, `live: false` or a crash for over 15 minutes) those polls run
-again for all six books until BestBook answers. A skipped poll records
-nothing, so after a fallback the first beat polls every due game. Each
-beat re-derives the source from that row and the clock, so a crash anywhere
-converges, and a change of source logs one line (a fallback reaches Sentry).
-The `night` poll, the `closing` snapshot and the historical backfill stay on
-the Odds API whatever BestBook's health: the closing poll covers all six books
-in one response, which keeps exactly one closing poll per game for
-`applicable_closing_polls`. BestBook times its windows from the game's
-scheduled tip, as the closing snapshot is, never from its own listed start. It
-checks the window again before each lines request and when the response
-arrives, dropping lines answered once the closing window opened; its write
-transaction also refuses a game whose closing poll exists (for a tip within an
-hour of the scheduled one), so the snapshot is the last write. BestBook runs only
-for `ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
+within 15 minutes BestBook is the source, and every Odds API poll (`night`,
+`day`, `final` and `closing`), still planned by the same tiers and credit
+guard, is skipped, so the Odds API spends no credit and Caesars is not
+collected at all; older (a 401, a 404 or 5xx on any due game, `live: false`
+or a crash for over 15 minutes) those polls run again for its six books until
+BestBook answers. The Odds API treats a game as closed when either source's
+closing poll exists (`closed_games` again), so a closing BestBook took holds
+when BestBook turns unhealthy later in the window, and each game keeps
+exactly one closing poll for `applicable_closing_polls`. A skipped poll
+records nothing, so after a fallback the first beat polls every due game.
+Each beat re-derives the source from that row and the clock, so a crash
+anywhere converges, and a change of source logs one line (a fallback reaches
+Sentry). The historical backfill stays on the Odds API. BestBook times its
+windows from the game's scheduled tip, as the Odds API's closing snapshot is,
+never from its own listed start. BestBook runs only for
+`ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
 Odds API beat above. The key is sent only in an `Authorization: Bearer`
 header, never in a URL; errors carry the endpoint path and a closed reason, a
 log filter strips the key from the HTTP library's logging, and
@@ -5166,7 +5189,7 @@ PrizePicks feed has its own steps below):
    `python scripts/collect_odds.py`). Give it `DATABASE_URL`, `SENTRY_DSN`,
    `ODDS_API_KEY`, `ODDS_API_RESET_DAY=<day>`, `ODDS_API_ENABLED=true`
    (optional: `ODDS_API_PLAN_CREDITS`, `ODDS_API_RESERVE_CREDITS`,
-   `BESTBOOK_API_KEY` for five books every beat of the day and final windows),
+   `BESTBOOK_API_KEY` for eight books and the closing snapshot every beat),
    plus the variables the collector needs to build the app. The keys go on
    this service only.
 3. On the **web** service set `ODDS_API_ENABLED=true` only (never the key).
@@ -5404,8 +5427,10 @@ scripts/backfill_closing_lines.py   (operator, from a laptop; needs ODDS_API_KEY
 * **One line per player.** `closing_lines.BOOK_ORDER` ranks the books:
   DraftKings, FanDuel, BetMGM, Caesars (`williamhill_us`), BetRivers,
   Fanatics: DraftKings and FanDuel by the spec, the rest in rough order of US
-  handle. They are exactly `odds_api.BOOK_ALLOWLIST`; offshore books in the
-  response are dropped before the order is consulted. A book that posted two
+  handle, then BestBook's Hard Rock (`hardrockbet`), Pinnacle and ProphetX
+  (crf04/statsplus#533), which the backfill never sees. They are exactly
+  `sportsbook_quotes.SPORTSBOOK_BOOKS`; offshore books in the response are
+  dropped by `odds_api.BOOK_ALLOWLIST` before the order is consulted. A book that posted two
   different lines for one player is skipped for him, as the parser omits it.
 * **Never buy a recorded game twice.** The receipt is committed the moment a
   200 arrives, whatever its body (`HistoricalOddsResponse.body` is `None` for

@@ -1445,7 +1445,8 @@ on one repeatable-read snapshot. It composes no Matchup and calls no provider.
   that game, or that team's game and its players.
 - `sources` is a comma-separated list of providers (`dabble`, `prizepicks`,
   `underdog`, `novig`, `kalshi`, `polymarket`) and books (`draftkings`,
-  `fanduel`, `betmgm`, `williamhill_us`, `betrivers`, `fanatics`). It narrows the
+  `fanduel`, `betmgm`, `williamhill_us`, `betrivers`, `fanatics`,
+  `hardrockbet`, `pinnacle`, `prophetx`). It narrows the
   rows, each row's `lines`, `line_prices` and `book_lines.books`, the index's
   counts, and the top-level `sources` list.
 - `moves` is `true` or `false` (the default). `true` needs `market`; see
@@ -1574,7 +1575,8 @@ history: the DFS and prediction-market providers have none yet.
 ```
 
 ```json
-"moves_sources": ["betmgm", "betrivers", "draftkings", "fanatics", "fanduel", "williamhill_us"],
+"moves_sources": ["betmgm", "betrivers", "draftkings", "fanatics", "fanduel", "hardrockbet",
+                  "pinnacle", "prophetx", "williamhill_us"],
 "pulled": {
   "draftkings": [
     {"game_id": "0022500602", "player_id": 1630573, "name": "Sam Hauser", "team": "BOS",
@@ -2210,19 +2212,20 @@ market only books post is not targetable.
 }
 ```
 
-`book` is the Odds API bookmaker key from an allowlist of regulated US books
-(`draftkings`, `fanduel`, `betmgm`, `williamhill_us`, `betrivers`,
-`fanatics`); offshore books are never served. BestBook supplies `draftkings`,
-`fanduel`, `betmgm`, `betrivers` and `fanatics` every 5 minutes from 10:00 ET
-(or tip-3 hours, if earlier) until the closing snapshot (crf04/statsplus#530);
-The Odds API supplies `williamhill_us` from its night poll and the closing
-snapshot (so a Caesars quote can be many hours old during the day), the night and closing polls for
-every book, and all six books whenever BestBook has not answered for over 15
-minutes. The response shape does not
-say which source a quote came from. `line` is a finite number
->= 0. `over` and `under` are integer American prices, either `null` when the
-book posts one side only (a BestBook quote is always two-sided: the one line
-the book prices both ways). `updated_at` is The Odds API's last update of
+`book` is the Odds API bookmaker key of one of nine books: the regulated US
+books `draftkings`, `fanduel`, `betmgm`, `williamhill_us`, `betrivers`,
+`fanatics` and `hardrockbet`, plus `pinnacle` and the `prophetx` exchange
+(crf04/statsplus#533); no other book is served. BestBook supplies every book but
+`williamhill_us` every 5 minutes in the night window (22:00 to 02:00 ET the
+night before), from 10:00 ET (or tip-3 hours, if earlier), and in the closing
+snapshot (crf04/statsplus#530, #533). The Odds API supplies `williamhill_us`
+(Caesars) and the six books it carries only when BestBook has not answered for
+over 15 minutes, so while BestBook is healthy no Caesars quote is collected.
+The response shape does not say which source a quote came from. `line` is a
+finite number >= 0. `over` and `under` are integer American prices, either
+`null` when the book posts one side only (a BestBook quote is always
+two-sided: the one line a sportsbook prices both ways, or for `prophetx` the
+two-sided line closest to even odds). `updated_at` is The Odds API's last update of
 that book's market, else the poll that read it; a BestBook quote always dates
 from the poll that read it. `stale` (crf04/statsplus#496) is
 `true` when `updated_at` is more than 60 minutes before the read while the game
@@ -3538,9 +3541,10 @@ Closing line (crf04/statsplus#216): every `game_logs` row carries
 * `value` is the line as a number (`24.5`). The line is the points market only,
   whichever stat a caller charts.
 * `book` is the sportsbook it came from, as The Odds API names it:
-  `draftkings`, `fanduel`, `betmgm`, `williamhill_us` (Caesars), `betrivers`
-  or `fanatics`. One line is stored per player per game: DraftKings'
-  where it posted him, else FanDuel's, then the others in that order.
+  `draftkings`, `fanduel`, `betmgm`, `williamhill_us` (Caesars), `betrivers`,
+  `fanatics`, `hardrockbet`, `pinnacle` or `prophetx` (the last three from
+  2026-12 on, crf04/statsplus#533). One line is stored per player per game:
+  DraftKings' where it posted him, else FanDuel's, then the others in that order.
 * For 2025-26 it is the last snapshot The Odds API held before tip (snapshots
   are about 5 minutes apart), bought once by `scripts/backfill_closing_lines.py`
   and never refreshed. From 2026-27 on it is the live odds collector's closing
@@ -3566,7 +3570,8 @@ for that game, keyed by market, or `{}`:
 * Markets are `PTS`, `REB`, `AST`, `3PM`, `PRA`, `PR`, `PA` and `RA`; a market without a line is
   absent, never `null`. Each entry is `{value, book}` exactly as `closing_line`
   is, one book per market by the same order (DraftKings, FanDuel, BetMGM,
-  Caesars, BetRivers, Fanatics: the first that posted him in that market).
+  Caesars, BetRivers, Fanatics, Hard Rock, Pinnacle, ProphetX: the first that
+  posted him in that market).
 * 2026-27 onward: the closing quotes the live collector stored for that game,
   player and market (all standard markets; `PR`, `PA` and `RA` only for games
   closed after they were added), from the game's close: its newest

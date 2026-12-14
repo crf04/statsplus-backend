@@ -5,7 +5,7 @@ This is the entry point of its own Railway cron service (``railway.odds.json``,
 every five minutes), deliberately not part of the projection collector: a
 slow Odds API must never delay a DFS beat.  Requires ``ODDS_API_ENABLED=true``
 and ``ODDS_API_KEY`` in the environment; with ``BESTBOOK_API_KEY`` too, the
-beat first polls BestBook for five books (crf04/statsplus#530); ``DATABASE_URL`` is read from the
+beat first polls BestBook for eight books (crf04/statsplus#530, #533); ``DATABASE_URL`` is read from the
 environment unless ``--database-url`` is given.  When ``SENTRY_DSN`` is set,
 Sentry is initialized as in the web app so the guard's alerts are delivered.
 
