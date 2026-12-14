@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, insert
 
 from app.migrations import run_migrations
 from app.models.closing_lines import ClosingLine
+from app.providers.bestbook import SERVED_BOOKS
 from app.providers.odds_api import BOOK_ALLOWLIST
 from app.services.closing_lines import (
     BOOK_ORDER,
@@ -29,8 +30,30 @@ def test_the_book_order_is_draftkings_then_fanduel_then_the_other_regulated_book
         "williamhill_us",
         "betrivers",
         "fanatics",
+        "hardrockbet",
+        "pinnacle",
+        "prophetx",
     )
-    assert set(BOOK_ORDER) == BOOK_ALLOWLIST  # no offshore book can ever rank
+    # Only the books a source keeps can ever rank.
+    assert set(BOOK_ORDER) == BOOK_ALLOWLIST | SERVED_BOOKS
+
+
+def test_bestbooks_other_books_give_a_line_only_after_the_odds_api_six():
+    posted = [
+        PostedLine("prophetx", "A", 20.5),
+        PostedLine("pinnacle", "A", 21.5),
+        PostedLine("hardrockbet", "A", 22.5),
+        PostedLine("fanatics", "A", 23.5),
+        PostedLine("prophetx", "B", 9.5),
+        PostedLine("pinnacle", "B", 10.5),
+        PostedLine("prophetx", "C", 4.5),
+    ]
+
+    assert choose_closing_lines(posted, {"A": 1, "B": 2, "C": 3}) == {
+        1: ("fanatics", 23.5),
+        2: ("pinnacle", 10.5),
+        3: ("prophetx", 4.5),
+    }
 
 
 def test_a_players_line_comes_from_the_first_book_of_the_order_that_posted_him():

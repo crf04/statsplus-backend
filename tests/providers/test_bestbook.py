@@ -6,6 +6,8 @@ Cade Cunningham (points, points + rebounds), Cedric Coward (points), one
 first-quarter line and one steals line, and only the five served books plus
 Pinnacle.  ``lines_two_main_lines.json`` is Kalshi's real Ausar Thompson assists
 ladder, which prices four lines on both sides, relabelled as DraftKings.
+The ProphetX, Hard Rock and Pinnacle bodies below are written by hand in the
+same shape (crf04/statsplus#533).
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ def test_an_alternate_ladder_keeps_only_each_books_two_sided_line():
         ("draftkings", 17.5, -115, -111),
         ("fanatics", 18.5, -105, -125),
         ("fanduel", 18.5, 100, -132),
+        ("pinnacle", 17.5, -126, -105),
     ]
     (draftkings,) = [
         quote
@@ -57,7 +60,7 @@ def test_an_alternate_ladder_keeps_only_each_books_two_sided_line():
         if quote.book == "draftkings" and quote.player_name == "Cade Cunningham" and quote.category == "PTS"
     ]
     assert draftkings.last_update is None  # the quote dates from our poll
-    assert "pin" in parsed.dropped_books
+    assert parsed.dropped_books == frozenset()
 
 
 def test_a_book_with_no_two_sided_line_is_omitted_and_counted():
@@ -71,7 +74,7 @@ def test_a_book_with_no_two_sided_line_is_omitted_and_counted():
         ("fanduel", 22.5, -102, -128),
     ]
     assert parsed.no_main_line_omitted == 1
-    assert len(parsed.quotes) == 14
+    assert len(parsed.quotes) == 15
 
 
 def test_a_group_with_two_two_sided_lines_is_omitted_and_counted():
@@ -79,6 +82,87 @@ def test_a_group_with_two_two_sided_lines_is_omitted_and_counted():
 
     assert parsed.quotes == ()
     assert (parsed.multi_line_omitted, parsed.no_main_line_omitted) == (1, 0)
+
+
+def _line(market, player, line, *prices):
+    """One full-game line: ``prices`` are ``(book id, side, american)``."""
+
+    return {
+        "type": market,
+        "period": "full",
+        "player": {"name": player, "team": "DET"},
+        "line": line,
+        "prices": [{"book": book, "side": side, "american": american} for book, side, american in prices],
+    }
+
+
+EXCHANGE_LADDER = {
+    "live": True,
+    "lines": [
+        # ProphetX prices four points lines both ways.  25.5 is dead even but
+        # carries a 1.20 overround; 26.5 is the closest to even of the rest.
+        _line("player_points", "Cade Cunningham", 24.5, ("px", "yes", -135), ("px", "no", 110)),
+        _line("player_points", "Cade Cunningham", 25.5, ("px", "yes", -150), ("px", "no", -150)),
+        _line("player_points", "Cade Cunningham", 26.5, ("px", "yes", -108), ("px", "no", -112)),
+        _line("player_points", "Cade Cunningham", 27.5, ("px", "yes", 130), ("px", "no", -160)),
+        # Its only two-sided rebounds line is overround-rejected; 8.5 is one-sided.
+        _line("player_rebounds", "Cade Cunningham", 7.5, ("px", "yes", -200), ("px", "no", -200)),
+        _line("player_rebounds", "Cade Cunningham", 8.5, ("px", "yes", 150)),
+    ],
+}
+
+
+def test_prophetx_keeps_the_fair_line_closest_to_even_and_omits_a_group_with_none():
+    parsed = parse_event_lines(EXCHANGE_LADDER).parsed
+
+    assert quotes(parsed, "Cade Cunningham", "player_points") == [("prophetx", 26.5, -108, -112)]
+    assert quotes(parsed, "Cade Cunningham", "player_rebounds") == []
+    assert (parsed.no_main_line_omitted, parsed.multi_line_omitted) == (1, 0)
+
+
+def test_prophetx_omits_a_tie_for_closest_to_even():
+    body = {
+        "live": True,
+        "lines": [
+            _line("player_assists", "Cade Cunningham", 8.5, ("px", "yes", -105), ("px", "no", -115)),
+            _line("player_assists", "Cade Cunningham", 9.5, ("px", "yes", -115), ("px", "no", -105)),
+        ],
+    }
+
+    parsed = parse_event_lines(body).parsed
+
+    assert parsed.quotes == ()
+    assert (parsed.no_main_line_omitted, parsed.multi_line_omitted) == (0, 1)
+
+
+def test_hard_rock_and_pinnacle_store_their_one_two_sided_line_under_odds_api_keys():
+    body = {
+        "live": True,
+        "lines": [
+            _line("player_threes", "Cade Cunningham", 1.5, ("hr", "yes", -120), ("pin", "yes", 140)),
+            _line(
+                "player_threes",
+                "Cade Cunningham",
+                2.5,
+                ("hr", "yes", 150),
+                ("hr", "no", -190),
+                ("pin", "yes", 155),
+                ("pin", "no", -180),
+            ),
+            # Two two-sided lines from a sportsbook are still several, never guessed.
+            _line("player_assists", "Cade Cunningham", 8.5, ("pin", "yes", -110), ("pin", "no", -110)),
+            _line("player_assists", "Cade Cunningham", 9.5, ("pin", "yes", 120), ("pin", "no", -140)),
+        ],
+    }
+
+    parsed = parse_event_lines(body).parsed
+
+    assert quotes(parsed, "Cade Cunningham", "player_threes") == [
+        ("hardrockbet", 2.5, 150, -190),
+        ("pinnacle", 2.5, 155, -180),
+    ]
+    assert quotes(parsed, "Cade Cunningham", "player_assists") == []
+    assert (parsed.bookmaker_count, parsed.multi_line_omitted) == (2, 1)
 
 
 def test_lines_outside_the_full_game_or_our_markets_are_ignored():
@@ -134,7 +218,7 @@ def test_the_key_travels_only_in_the_bearer_header():
     ((url, params, headers),) = session.calls
     assert url == "https://api.bestbook.app/v1/events/nba:2026-12-02-MEM-DET/lines"
     assert params == {
-        "books": "dk,fd,mgm,brs,fan",
+        "books": "dk,fd,mgm,brs,fan,hr,pin,px",
         "types": "player_points,player_rebounds,player_assists,player_threes,"
         "player_points_rebounds_assists,player_points_rebounds,player_points_assists,"
         "player_rebounds_assists",

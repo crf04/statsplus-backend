@@ -236,6 +236,28 @@ def test_offshore_books_are_dropped_by_the_allowlist():
     assert all(q.book in BOOK_ALLOWLIST for q in parsed.quotes)
 
 
+def test_the_odds_api_keeps_only_its_six_books_never_bestbooks_others():
+    body = load("event_odds_five_markets")
+    draftkings = next(b for b in body["bookmakers"] if b["key"] == "draftkings")
+    body["bookmakers"] += [
+        {**draftkings, "key": key, "title": key} for key in ("hardrockbet", "pinnacle", "prophetx")
+    ]
+
+    parsed = parse_event_odds(body)
+
+    assert parsed.dropped_books == frozenset(
+        {"bovada", "betonline_ag", "hardrockbet", "pinnacle", "prophetx"}
+    )
+    assert {q.book for q in parsed.quotes} <= {
+        "draftkings",
+        "fanduel",
+        "betmgm",
+        "williamhill_us",
+        "betrivers",
+        "fanatics",
+    }
+
+
 def test_a_book_posting_two_distinct_lines_is_omitted_for_that_market():
     parsed = parse_event_odds(load("event_odds_five_markets"))
 
