@@ -37,6 +37,21 @@ def world(tmp_path):
             row.pop("usage_pct", None)
         else:
             row["usage_pct"] = usage
+    rows[0].update(
+        field_goals_made=2,
+        pbp_unassisted_fgm=0,
+        pbp_ast_points=0,
+        pbp_shot_quality=0.5,
+        pbp_shooting_fouls_drawn=2,
+    )
+    rows[1].update(field_goals_made=0, pbp_unassisted_fgm=0, pbp_ast_points=0)
+    rows[4].update(
+        field_goals_made=8,
+        pbp_unassisted_fgm=4,
+        pbp_ast_points=6,
+        pbp_shot_quality=0.6,
+        pbp_shooting_fouls_drawn=0,
+    )
     built.compose("player_game_logs", NEW, {"rows": rows})
     with built.engine.begin() as connection:
         connection.execute(
@@ -240,3 +255,46 @@ def test_decoding_rejects_a_malformed_usage_pct(bad):
 
     with pytest.raises(PublicationPayloadError):
         decode_player_game_logs([_publication_row(usage_pct=bad)], season=NEW)
+
+
+def test_pbp_game_logs_pool_makes_and_exclude_missing_evidence(served, client):
+    data = client.get(URL + "&self_filters[USG_PCT]=25,40").get_json()
+    latest, first = data["game_logs"]
+    assert latest["PBP_SELF_FG_PCT"] == 0.5
+    assert first["PBP_AST_POINTS"] == 0
+    assert first["PBP_SHOOTING_FOULS_DRAWN"] == 2
+    assert "PBP_UNASSISTED_FGM" not in latest
+    filtered = data["averages"][0]
+    assert filtered["PBP_SELF_FG_PCT"] == 0.4
+    assert filtered["PBP_AST_POINTS"] == 3
+    assert filtered["PBP_SHOT_QUALITY"] == 0.55
+    assert filtered["PBP_SHOOTING_FOULS_DRAWN"] == 1
+    season = data["season_averages"][0]
+    assert season["PBP_COVERAGE"] == {
+        "TOTAL": 5,
+        "PBP_SELF_FG_PCT": 2,
+        "PBP_AST_POINTS": 3,
+        "PBP_SHOT_QUALITY": 2,
+        "PBP_SHOOTING_FOULS_DRAWN": 2,
+    }
+    assert season["PBP_AST_POINTS"] == 2
+    assert filtered["PBP_COVERAGE"]["TOTAL"] == 2
+    missing = client.get(URL + "&self_filters[USG_PCT]=40,42").get_json()
+    assert missing["game_logs"][0]["PBP_AST_POINTS"] is None
+    assert missing["averages"][0]["PBP_SELF_FG_PCT"] is None
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("pbp_shot_quality", 1.51),
+        ("pbp_unassisted_fgm", 99),
+        ("pbp_ast_points", -1),
+        ("pbp_shooting_fouls_drawn", True),
+    ],
+)
+def test_rejects_invalid_play_by_play_publication_values(field, value):
+    from app.services.database_first_activation import PublicationPayloadError
+
+    with pytest.raises(PublicationPayloadError, match=field):
+        decode_player_game_logs([_publication_row(**{field: value})], season=NEW)

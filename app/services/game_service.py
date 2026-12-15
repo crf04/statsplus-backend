@@ -175,6 +175,25 @@ def _usage_average(frame: pd.DataFrame) -> dict[str, float | None]:
     return {"USG_PCT": round(float((usage[played] * minutes[played]).sum() / minutes[played].sum()), 2)}
 
 
+def _pbp_averages(frame: pd.DataFrame) -> dict:
+    coverage = {"TOTAL": len(frame)}
+    result = {}
+    for key in ("PBP_AST_POINTS", "PBP_SHOOTING_FOULS_DRAWN", "PBP_SHOT_QUALITY"):
+        values = frame[key].dropna()
+        coverage[key] = len(values)
+        result[key] = (
+            round(float(values.mean()), 6 if key == "PBP_SHOT_QUALITY" else 2) if len(values) else None
+        )
+    eligible = frame["PBP_UNASSISTED_FGM"].notna() & (frame["FGM"] > 0)
+    coverage["PBP_SELF_FG_PCT"] = int(eligible.sum())
+    result["PBP_SELF_FG_PCT"] = (
+        round(float(frame.loc[eligible, "PBP_UNASSISTED_FGM"].sum() / frame.loc[eligible, "FGM"].sum()), 6)
+        if eligible.any()
+        else None
+    )
+    return {**result, "PBP_COVERAGE": coverage}
+
+
 def _records(frame: pd.DataFrame):
     """Convert a DataFrame to JSON-safe dictionaries (empty frame -> [])."""
     if frame is None or frame.shape[0] == 0:
@@ -827,6 +846,19 @@ class GameService:
             connection=connection,
         )
 
+        # Older sources and cached frames predate these publication fields.
+        for frame in (filtered_logs, full_game_logs):
+            for key in (
+                "PBP_AST_POINTS",
+                "PBP_SHOOTING_FOULS_DRAWN",
+                "PBP_SHOT_QUALITY",
+                "PBP_UNASSISTED_FGM",
+            ):
+                if key not in frame:
+                    frame[key] = None
+        filtered_logs["PBP_SELF_FG_PCT"] = filtered_logs["PBP_UNASSISTED_FGM"].astype(
+            "Float64"
+        ) / filtered_logs["FGM"].where(filtered_logs["FGM"] > 0)
         # Calculate statistics
         average_columns = [
             "MIN",
@@ -859,7 +891,11 @@ class GameService:
         if not filtered_logs.empty:
             filtered_averages = filtered_logs[average_columns].mean().round(2)
             filtered_average_rows = _records(filtered_averages.to_frame().T)
-            filtered_average_rows[0].update(_tracking_averages(filtered_logs) | _usage_average(filtered_logs))
+            filtered_average_rows[0].update(
+                _tracking_averages(filtered_logs)
+                | _usage_average(filtered_logs)
+                | _pbp_averages(filtered_logs)
+            )
         else:
             filtered_average_rows = []
         # Season-to-date rule: only ``date_to`` bounds the season average and
@@ -871,10 +907,13 @@ class GameService:
         if not season_logs.empty:
             season_averages = season_logs[average_columns].mean().round(2)
             season_average_rows = _records(season_averages.to_frame().T)
-            season_average_rows[0].update(_tracking_averages(season_logs) | _usage_average(season_logs))
+            season_average_rows[0].update(
+                _tracking_averages(season_logs) | _usage_average(season_logs) | _pbp_averages(season_logs)
+            )
         closing_lines = self._closing_lines_for(filtered_logs, query.season_filter)
         filtered_logs.drop(
             [
+                "PBP_UNASSISTED_FGM",
                 "PLAYER_NAME",
                 "PLAYER_ID",
                 "GAME_ID",

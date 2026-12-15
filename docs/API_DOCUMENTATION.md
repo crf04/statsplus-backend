@@ -3507,6 +3507,22 @@ means 28.57%), unrounded, or `null`:
   0, 0-100, 2 decimals. 30 at 30 minutes and 10 at 10 minutes average 25.0.
   It is `null` when no game qualifies.
 
+Play-by-play metrics come from the archived FullGame evidence at publication time.
+Each game row, filtered average and season average can include these nullable numbers.
+
+| Key | Game value | Summary |
+| --- | --- | --- |
+| `PBP_SHOT_QUALITY` | PBPStats expected effective FG fraction (0 to 1.5) | Mean of game values, equally weighted because eligible shot counts are unavailable |
+| `PBP_SELF_FG_PCT` | Unassisted makes divided by all field goals made | Total unassisted makes divided by total makes across eligible games |
+| `PBP_AST_POINTS` | Points scored on credited assists | Mean per covered game |
+| `PBP_SHOOTING_FOULS_DRAWN` | Shooting fouls drawn on twos and threes | Mean per covered game |
+
+Each summary includes `PBP_COVERAGE`, an object with a game count for each key
+and `TOTAL` for the complete sample. Missing evidence, inconsistent splits and
+zero denominators yield null and do not contribute to that metric's average.
+An observed zero counts. Older publications and NBA-only fallback games have
+no PBP metrics. Fractions in summaries round to six decimals and counts to two.
+
 Player tracking (crf04/statsplus#349): every `game_logs` row carries four NBA.com
 player-tracking counts, each an integer or `null`:
 

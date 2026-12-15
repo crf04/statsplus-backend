@@ -1829,6 +1829,27 @@ treats those games as incomplete (`game_ids_without_raw_evidence`) and re-fetche
 them regardless of age, and the season never reports complete until every
 governed game retains both team-summary and every player-row evidence.
 
+Game Logs composition joins the archived player rows already loaded for each
+game to its typed facts by player ID. It publishes shot quality, assist points,
+unassisted makes and shooting fouls drawn only from non-fallback evidence.
+A mismatch with corrected totals suppresses the affected split. The two- and
+three-point foul counts are sparse, so omitted counts mean zero only when
+the game contains shooting-foul evidence. No request reads the raw archive.
+
+After deploying this reader and composer, refresh already published seasons
+through the existing usage backfill and requeue path. In the target environment
+with `DATABASE_URL` set and `SEASON` set to one retained season, run:
+
+```sh
+python -m scripts.ledger_usage_backfill "$SEASON" --requeue-player-game-logs &&
+python -m scripts.ledger_refresh "$SEASON" --database-url "$DATABASE_URL" --compose-only
+```
+
+The first command also reconciles stored usage from the same archive. The
+second processes queued ledger work for the season. Both use stored evidence
+without collecting games. Repeating the commands with unchanged rows does
+not publish another version.
+
 Retention is governed and indefinite (#25): raw evidence is never pruned, so
 the complete archived row set for every accepted game remains recoverable. A
 correction replaces the typed facts and the archived raw rows for that game
