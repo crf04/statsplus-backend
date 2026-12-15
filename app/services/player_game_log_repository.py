@@ -93,13 +93,22 @@ class PlayerGameLogRecord:
     #: only; the legacy table has no such column and an older publication
     #: omits it.
     usage_pct: float | None = None
+    pbp_shot_quality: float | None = None
+    pbp_ast_points: int | None = None
+    pbp_unassisted_fgm: int | None = None
+    pbp_shooting_fouls_drawn: int | None = None
+
+
+PBP_COUNTS = ("pbp_ast_points", "pbp_unassisted_fgm", "pbp_shooting_fouls_drawn")
+PUBLICATION_ONLY = ("usage_pct", "pbp_shot_quality", *PBP_COUNTS)
 
 
 def legacy_row(record: PlayerGameLogRecord) -> dict[str, Any]:
     """The columns of the legacy ``player_game_logs`` table for one record."""
 
     row = asdict(record)
-    del row["usage_pct"]
+    for key in PUBLICATION_ONLY:
+        del row[key]
     return row
 
 

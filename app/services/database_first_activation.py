@@ -248,13 +248,13 @@ def decode_player_game_logs(payload: Any, *, season: str | None = None) -> tuple
     Matchups and Selection services.
     """
 
-    from app.services.player_game_log_repository import PlayerGameLogRecord
+    from app.services.player_game_log_repository import PBP_COUNTS, PUBLICATION_ONLY, PlayerGameLogRecord
 
     stream_key = "player_game_logs"
     decoded = []
-    # ``usage_pct`` is optional: a publication composed before the Usage
-    # backfill (#236) omits the key and decodes to None.
-    required = tuple(name for name in PlayerGameLogRecord.__dataclass_fields__ if name != "usage_pct")
+    required = tuple(
+        name for name in PlayerGameLogRecord.__dataclass_fields__ if name not in PUBLICATION_ONLY
+    )
     for row in _payload_rows(payload, stream_key=stream_key):
         for key in required:
             _required(row, key, stream_key=stream_key)
@@ -311,6 +311,18 @@ def decode_player_game_logs(payload: Any, *, season: str | None = None) -> tuple
                     "player_game_logs publication field usage_pct must be at most 100"
                 )
         values["usage_pct"] = usage_pct
+        for field in PBP_COUNTS:
+            if row.get(field) is not None:
+                values[field] = _strict_int(row[field], field=field, stream_key=stream_key, minimum=0)
+        if values.get("pbp_unassisted_fgm", 0) > values["field_goals_made"]:
+            raise PublicationPayloadError("pbp_unassisted_fgm exceeds field_goals_made")
+        if row.get("pbp_shot_quality") is not None:
+            quality = _strict_float(
+                row["pbp_shot_quality"], field="pbp_shot_quality", stream_key=stream_key, minimum=0
+            )
+            if quality > 1.5:
+                raise PublicationPayloadError("pbp_shot_quality exceeds 1.5")
+            values["pbp_shot_quality"] = quality
         decoded.append(PlayerGameLogRecord(**values))
     if not decoded:
         raise PublicationPayloadError("player_game_logs publication is empty")

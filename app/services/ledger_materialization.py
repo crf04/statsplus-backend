@@ -23,6 +23,8 @@ from app.services.canonical_game_ledger import (
     CanonicalGame,
     CanonicalGameLedgerRepository,
     LedgerPublicationRecord,
+    PlayerGameFact,
+    rows_identify_fallback_evidence,
     validate_canonical_season,
 )
 from app.services.collection_control import LedgerPublicationComposition
@@ -81,6 +83,81 @@ class LedgerMaterialization:
     rebound_type_season: ReboundTypeWindowMaterialization | None = None
     rebound_type_l15: ReboundTypeWindowMaterialization | None = None
     player_rebound_diet: Mapping[str, Any] | None = None
+
+
+def _pbp_metrics(
+    player: PlayerGameFact, row: Mapping[str, Any], *, fouls_observed: bool
+) -> dict[str, int | float]:
+    """PBPStats omits zero counts. Reject splits invalidated by a box-score correction."""
+    result: dict[str, int | float] = {}
+    quality = row.get("ShotQualityAvg")
+    if player.field_goals_attempted and type(quality) in (int, float) and 0 <= quality <= 1.5:
+        result["pbp_shot_quality"] = quality
+
+    def counts(*keys: str) -> tuple[int, ...] | None:
+        values = tuple(row.get(key, 0) for key in keys)
+        return values if all(type(n) is int and n >= 0 for n in values) else None
+
+    assists = counts("TwoPtAssists", "ThreePtAssists", "AssistPoints")
+    if assists:
+        twos, threes, points = assists
+        if twos + threes == player.assists and 2 * twos + 3 * threes == points:
+            result["pbp_ast_points"] = points
+
+    split = counts("PtsAssisted2s", "PtsUnassisted2s", "PtsAssisted3s", "PtsUnassisted3s")
+    if split:
+        a2, u2, a3, u3 = split
+        if (
+            a2 + u2 == 2 * player.two_pointers_made
+            and a3 + u3 == 3 * player.three_pointers_made
+            and u2 % 2 == 0
+            and u3 % 3 == 0
+        ):
+            result["pbp_unassisted_fgm"] = u2 // 2 + u3 // 3
+
+    fouls = counts(*_SHOOTING_FOUL_FIELDS)
+    if fouls_observed and fouls:
+        result["pbp_shooting_fouls_drawn"] = sum(fouls)
+    return result
+
+
+_SHOOTING_FOUL_FIELDS = ("TwoPtShootingFoulsDrawn", "ThreePtShootingFoulsDrawn")
+
+
+def player_game_log_rows(game: CanonicalGame) -> Iterable[dict[str, Any]]:
+    """Compose typed facts with the same observation's in-memory FullGame evidence."""
+    fallback = rows_identify_fallback_evidence(row.payload for row in game.raw_rows if row.row_type == "team")
+    evidence = {
+        row.entity_id: row.payload for row in game.raw_rows if row.row_type == "player" and not fallback
+    }
+    fouls_observed = any(
+        row.get(key) is not None for row in evidence.values() for key in _SHOOTING_FOUL_FIELDS
+    )
+    for player in game.player_facts:
+        raw = evidence.get(player.player_id)
+        yield {
+            "season": game.season,
+            **(_pbp_metrics(player, raw, fouls_observed=fouls_observed) if raw else {}),
+            "season_type": game.season_type,
+            "game_id": game.game_id,
+            "game_date": game.game_date,
+            "opponent_team_id": (
+                game.away_team_id if player.team_id == game.home_team_id else game.home_team_id
+            ),
+            "opponent_team_tricode": (
+                game.away_team_tricode if player.team_id == game.home_team_id else game.home_team_tricode
+            ),
+            "is_home": player.team_id == game.home_team_id,
+            **{
+                key: value
+                for key, value in _json_default(player).items()
+                if key not in REBOUND_TYPE_ATTRIBUTES
+            },
+            # PlayerGameFact keeps two-/three-point primitives while the
+            # public log contract exposes aggregate field-goal columns.
+            "field_goals_made": player.field_goals_made,
+            "field_goals_attempted": player.field_goals_attempted,
+        }
 
 
 class LedgerMaterializationService:
@@ -261,32 +338,7 @@ class LedgerMaterializationService:
             player_rebound_diet=player_rebound_diet,
         )
         retrieved_at = self.clock()
-        player_game_logs = tuple(
-            {
-                "season": game.season,
-                "season_type": game.season_type,
-                "game_id": game.game_id,
-                "game_date": game.game_date,
-                "opponent_team_id": (
-                    game.away_team_id if player.team_id == game.home_team_id else game.home_team_id
-                ),
-                "opponent_team_tricode": (
-                    game.away_team_tricode if player.team_id == game.home_team_id else game.home_team_tricode
-                ),
-                "is_home": player.team_id == game.home_team_id,
-                **{
-                    key: value
-                    for key, value in _json_default(player).items()
-                    if key not in REBOUND_TYPE_ATTRIBUTES
-                },
-                # PlayerGameFact keeps two-/three-point primitives while the
-                # public log contract exposes aggregate field-goal columns.
-                "field_goals_made": player.field_goals_made,
-                "field_goals_attempted": player.field_goals_attempted,
-            }
-            for game in eligible
-            for player in game.player_facts
-        )
+        player_game_logs = tuple(row for game in eligible for row in player_game_log_rows(game))
         publication_specs = [
             ("player_game_logs", player_game_logs, "season", 0, season_status, season_reason),
             ("traditional_opponent_season", season_window.teams, "season", 0, season_status, season_reason),
