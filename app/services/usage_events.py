@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime
 from typing import Final
 
 from flask import g, request
-from sqlalchemy import insert, text
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.dialects import postgresql, sqlite
 
 from app.domain.slate_time import slate_date_for_instant
@@ -259,6 +259,19 @@ class UsageEventService:
             g.usage_active = (firebase_uid, request_source(), self._clock())
 
     # -- MCP tool calls -------------------------------------------------------
+
+    def last_mcp_success(self, firebase_uid: str) -> datetime | None:
+        with get_session(self.engine) as session:
+            last = session.scalar(
+                select(func.max(UsageEvent.occurred_at)).where(
+                    UsageEvent.firebase_uid == firebase_uid,
+                    UsageEvent.name == EVENT_MCP_TOOL_CALL,
+                    UsageEvent.source == SOURCE_MCP,
+                    UsageEvent.outcome == "ok",
+                )
+            )
+        # SQLite drops the offset when storing our UTC instants.
+        return last.replace(tzinfo=UTC) if last and last.tzinfo is None else last and last.astimezone(UTC)
 
     def record_tool_call(
         self,
