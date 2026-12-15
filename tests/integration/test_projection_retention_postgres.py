@@ -27,7 +27,7 @@ from app.services.projection_archive import (
     ProjectionArchiveReadScope,
     projection_query_key,
 )
-from app.services.projection_retention import RETENTION_ADVISORY_LOCK_ID, ProjectionArchiveRetention
+from app.services.projection_retention import RETENTION_ADVISORY_LOCK_ID, ProjectionArchiveRetention, _after
 from app.services.statistic_catalog import StatisticCatalog
 from scripts.projection_retention import _CatalogEvents
 from tests.services.test_projection_retention import (
@@ -78,7 +78,8 @@ def _underdog(engine):
     return [row for row in observations(engine) if row[0] == "underdog"]
 
 
-def test_postgres_prune_keeps_readers_whole_and_reruns_as_a_noop(pg_engine):
+@pytest.mark.parametrize("batch_size", [1, 5000])
+def test_postgres_prune_keeps_readers_whole_and_reruns_as_a_noop(pg_engine, batch_size):
     seed(pg_engine)
     reader = LatestProjectionPlayerPoolReader(
         pg_engine,
@@ -95,10 +96,10 @@ def test_postgres_prune_keeps_readers_whole_and_reruns_as_a_noop(pg_engine):
         )
 
     before = reads()
-    dry = retention(pg_engine).run(dry_run=True)
+    dry = retention(pg_engine, batch_size=batch_size).run(dry_run=True)
     assert observations(pg_engine) == SEEDED
 
-    report = retention(pg_engine).run(dry_run=False)
+    report = retention(pg_engine, batch_size=batch_size).run(dry_run=False)
 
     assert (dry.outcome, report.outcome) == ("succeeded", "succeeded")
     assert dry.as_dict()["tables"] == report.as_dict()["tables"] == EXPECTED_TABLES
@@ -106,9 +107,40 @@ def test_postgres_prune_keeps_readers_whole_and_reruns_as_a_noop(pg_engine):
     assert observations(pg_engine) == PRUNED
     assert reads() == before
 
-    second = retention(pg_engine).run(dry_run=False)
+    second = retention(pg_engine, batch_size=batch_size).run(dry_run=False)
     assert sum(cell["delete"] for table in second.tables.values() for cell in table.values()) == 0
     assert observations(pg_engine) == PRUNED
+
+
+def test_a_late_retention_batch_does_not_read_the_whole_prefix(pg_engine):
+    """Seek into a poll, keeping the rows tied on time after the cursor."""
+    with pg_engine.begin() as connection:
+        connection.exec_driver_sql(
+            """
+            CREATE TEMP TABLE projection_observations ON COMMIT DROP AS
+            SELECT lpad(i::text, 64, '0') AS observation_id,
+                   timestamptz '2026-01-01 00:00:00+00' + (i / 100) * interval '1 minute' AS observed_at
+            FROM generate_series(0, 19999) i;
+            CREATE INDEX ON projection_observations (observed_at);
+            ANALYZE projection_observations
+            """
+        )
+        obs = ProjectionObservation.__table__.c
+        cursor = (datetime(2026, 1, 1, 3, 10, tzinfo=UTC), "19050".zfill(64))
+        batch = (
+            select(obs.observation_id)
+            .where(obs.observed_at < NOW, *_after(cursor))
+            .order_by(obs.observed_at, obs.observation_id)
+            .limit(3)
+        )
+        assert [int(value) for value in connection.scalars(batch)] == [19051, 19052, 19053]
+        sql = batch.compile(dialect=pg_engine.dialect, compile_kwargs={"literal_binds": True})
+        plan = connection.exec_driver_sql(f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sql}").scalar_one()[0][
+            "Plan"
+        ]
+        # A timestamp seek visits one poll plus index pages. The old OR predicate
+        # revisited over 200 pages even with this small archive.
+        assert plan["Local Hit Blocks"] + plan["Local Read Blocks"] < 40
 
 
 def test_postgres_foreign_keys_restrict_and_a_buggy_batch_rolls_back(pg_engine, monkeypatch):
