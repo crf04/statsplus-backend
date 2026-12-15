@@ -1600,9 +1600,10 @@ history: the DFS and prediction-market providers have none yet.
   a pull or not, is not a move; a change to either price is. A line that moved
   and moved back is `unchanged: false` with the intermediate value as
   `previous`.
-- `pulled` lists, per book, each player and market the book posted today and
-  no longer posts, in game, team, name and player ID order, with its last value
-  and `seen_at`, when that value was stored. When the book pulled it is not
+- `pulled` lists, per book, each player and market the book posted today, or
+  that was in force at 00:00 ET, and no longer posts (a line pulled the evening
+  before is listed too), in game, team, name and player ID order, with its last
+  value and `seen_at`, when that value was stored. When the book pulled it is not
   stored: a pull writes no history row. A book with nothing pulled is absent.
   `game`, `team` and `sources` narrow it as they narrow rows, and a player the
   catalog cannot name or place on a team is not listed.
