@@ -70,3 +70,21 @@ def test_pbp_metrics_follow_the_player_and_suppress_only_inconsistent_splits():
         rows = list(player_game_log_rows(replace(game, raw_rows=raw)))
         assert len(rows) == 2
         assert not any(key.startswith("pbp_") for row in rows for key in row)
+
+
+def test_shot_quality_is_published_only_for_a_player_with_a_shot_attempt():
+    game = _league_games()[0]
+    facts = tuple(
+        replace(fact, field_goals_attempted=0) if fact.player_id == 1001 else fact
+        for fact in game.player_facts
+    )
+    archived = tuple(
+        replace(row, payload={**row.payload, "ShotQualityAvg": 0.5}) if row.entity_id in (1001, 1030) else row
+        for row in game.raw_rows
+    )
+    rows = {
+        row["player_id"]: row
+        for row in player_game_log_rows(replace(game, player_facts=facts, raw_rows=archived))
+    }
+    assert "pbp_shot_quality" not in rows[1001]
+    assert rows[1030]["pbp_shot_quality"] == 0.5
