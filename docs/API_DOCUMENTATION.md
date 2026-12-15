@@ -22,8 +22,8 @@ the service returns `503 Service Unavailable`. Missing or invalid tokens return
 Authentication levels:
 
 - Anonymous (crf04/statsplus#211): `GET /api/games/slate`, `GET /api/games/slate/edges`, `GET /api/games/ladder`, `GET /api/games/game_logs/preview.png` (crf04/statsplus#285), `GET /api/games/slate/preview.png` and `GET /api/games/matchup/preview.png` (crf04/statsplus#320), `GET /api/reports/<id>/meta` and `GET /api/reports/<id>/preview.png` (crf04/statsplus#342), and `GET /api/research` and `GET /api/research/authors/<handle>` (crf04/statsplus#372). They carry no auth check, so any `Authorization` header (a waitlisted user's token included) is ignored, never refused, and the [rate limiter](#rate-limits) counts the caller by client IP in the unauthenticated bucket.
-- Required: `GET /api/games/matchup`, `GET /api/games/board`, `GET /api/injuries`, `GET /api/injury_scenarios`, `GET /api/games/rotation`, `GET /api/games/seasons`, `GET /api/players/season_stats`, `GET /api/games/matchup/selection`, `GET /api/dfs/board`, `POST /api/nl-query`, `POST /api/usage/mcp-tool-calls`, `GET /api/diet/baselines`, `GET /api/teams/<tricode>/season-minutes`, and most `/api/user/*` routes.
-- Admin-only: `GET`/`PUT /api/admin/signups`, `GET /api/admin/users`, `POST /api/admin/users/<uid>/admit`, `PUT /api/admin/users/<uid>/cohort`, `GET /api/admin/research-activity`, `PUT /api/admin/users/<uid>/public-handle`, `POST /api/admin/reports/<id>/takedown`, `PUT /api/admin/reports/<id>/featured`, `GET /api/user/admin/stats`, every `/api/data/*` endpoint (including `GET /api/data/jobs/<job_id>`), and `PUT /api/players/fetch`.
+- Required: `GET /api/games/matchup`, `GET /api/games/board`, `GET /api/injuries`, `GET /api/injury_scenarios`, `GET /api/games/rotation`, `GET /api/games/seasons`, `GET /api/players/season_stats`, `GET /api/games/matchup/selection`, `GET /api/dfs/board`, `POST /api/nl-query`, `POST /api/usage/mcp-tool-calls`, `GET /api/diet/baselines`, `GET /api/teams/<tricode>/season-minutes`, `GET /api/minutes/slates` and `GET /api/minutes/slates/<date>` (crf04/statsplus#534), and most `/api/user/*` routes.
+- Admin-only: `GET`/`PUT /api/admin/signups`, `GET /api/admin/users`, `POST /api/admin/users/<uid>/admit`, `PUT /api/admin/users/<uid>/cohort`, `GET /api/admin/research-activity`, `PUT /api/admin/users/<uid>/public-handle`, `POST /api/admin/reports/<id>/takedown`, `PUT /api/admin/reports/<id>/featured`, `PUT /api/admin/minutes/slates/<date>` (crf04/statsplus#534), `GET /api/user/admin/stats`, every `/api/data/*` endpoint (including `GET /api/data/jobs/<job_id>`), and `PUT /api/players/fetch`.
 - Optional: player and team read routes, plus `POST /api/user/activity/ping`.
 - Optional, waitlisted accepted: `GET /api/reports/<id>` (crf04/statsplus#342). A valid token only adds `is_author`; a waitlisted account's token is attached, never refused.
 - Optional, waitlisted accepted: `GET /api/games/game_logs` (crf04/statsplus#381), so a shared Log Workspace link loads for anyone. Only a signed-in, non-waitlisted caller gets prices in `posted_line` (see [Get Game Logs](#get-game-logs)). An invalid token reads as anonymous, and without Firebase Admin (the local bypass) every call is anonymous.
@@ -6484,6 +6484,54 @@ existing handles (`@bighatprops` becomes `bighatprops`) and stops, changing
 nothing, on a handle it cannot normalise or two that collide. Migration 082
 adds `reports.origin` (`VARCHAR(16)`, `NOT NULL DEFAULT 'assistant'`, checked
 to `assistant` or `builder`), so every earlier report is `assistant`.
+
+### Minutes Slates
+
+The Minutes page (crf04/statsplus#534) shows projected minutes from the
+owner's role reads. The owner's local pipeline pushes one **Minutes Slate**
+document per US Eastern Slate Date; the backend validates it, stores it in
+`minutes_slates` (migration 090: `slate_date` primary key, the document as
+JSON text, and `updated_at`, the time the stored document last changed) and
+serves it unchanged. The document's fields and every validation rule are in
+the contract, `docs/contracts/minutes-slates.md` in crf04/statsplus.
+
+`PUT /api/admin/minutes/slates/<date>` (admin) takes one document as the body,
+within the app's 1 MB request cap, and answers `200 {"date": "<date>",
+"stored": true}`. It replaces that date's document; pushing an identical
+document again leaves the row, `updated_at` included, as it was. Any broken
+rule refuses the whole document with `400 invalid_input` whose `details.path`
+names the first failing field, such as
+`teams.CHI.scenarios[1].players[0].lo`, `games[0].tip_at` or `body` (not a
+JSON object, or a key the contract does not name). A path date that is not a
+valid `YYYY-MM-DD` is `400 invalid_input`, and one that differs from the
+document's `date` is `400 invalid_input` with `details.path` `date`. `401`
+without a valid token, `403 forbidden` without the admin claim.
+
+`GET /api/minutes/slates` (signed in; waitlisted accounts get `403
+waitlisted`) lists every stored date, newest first:
+
+```json
+{
+  "dates": [
+    { "date": "2026-12-14", "games": 11, "flags": 33, "score": null },
+    { "date": "2026-12-13", "games": 6, "flags": 13,
+      "score": { "players": 114, "read": 4.19, "l5": 4.72, "flags": 2, "flag_hits": 2 } }
+  ],
+  "record": { "players": 2996, "read": 4.24, "l5": 4.57, "flags": 249, "flag_hits": 176 }
+}
+```
+
+`games` and `flags` count the document's `games` and `flags`; `score` is its
+`score`. `record` sums `players`, `flags` and `flag_hits` over dates with a
+non-null `score`. `read` and `l5` are means weighted by each date's `players`
+over the dates whose `read` (or `l5`) is not null, rounded to two decimals,
+and `null` when that weight is 0. With nothing stored the answer is
+`{"dates": [], "record": {"players": 0, "read": null, "l5": null, "flags": 0,
+"flag_hits": 0}}`.
+
+`GET /api/minutes/slates/<date>` (same authentication) returns the stored
+document as pushed. `404 not_found` when the date has no document; `400
+invalid_input` for a malformed date.
 
 ### Targets
 
