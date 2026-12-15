@@ -129,6 +129,7 @@ from .lineup_segments import (  # noqa: E402
     LineupSegmentPlayer,
     LineupSegmentSeason,
 )
+from .minutes_slate import MinutesSlate  # noqa: E402
 from .player_game_log import (  # noqa: E402
     PlayerGameLog,
     PlayerGameLogRefresh,
@@ -221,6 +222,7 @@ __all__ = [
     "LineupSegmentGame",
     "LineupSegmentPlayer",
     "LineupSegmentSeason",
+    "MinutesSlate",
     "OperatorJob",
     "PlayerGameLog",
     "PlayerGameLogRefresh",

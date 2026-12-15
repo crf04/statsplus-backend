@@ -2753,6 +2753,17 @@ def _create_team_lineup_table(connection: Connection) -> None:
     TeamLineup.__table__.create(connection, checkfirst=True)
 
 
+def _create_minutes_slate_table(connection: Connection) -> None:
+    """Create the pushed Minutes Slate documents table (crf04/statsplus#534).
+
+    Repeatable: ``checkfirst`` skips an existing table and never touches its
+    rows.  Nothing is backfilled: the owner pushes each date's document.
+    """
+    from app.models.minutes_slate import MinutesSlate
+
+    MinutesSlate.__table__.create(connection, checkfirst=True)
+
+
 #: The CHECK constraints that enumerate the player Diet bases.
 _PLAYER_DIET_BASE_CONSTRAINTS: Final[frozenset[str]] = frozenset(
     {
@@ -3621,6 +3632,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     Migration(87, "087_game_lines", _create_game_lines_table),
     Migration(88, "088_team_lineups", _create_team_lineup_table),
     Migration(89, "089_lineup_segment_makes", _add_lineup_segment_makes),
+    Migration(90, "090_minutes_slates", _create_minutes_slate_table),
 )
 
 
