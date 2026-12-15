@@ -5083,7 +5083,7 @@ empty response costs nothing.
 | (pause) | 02:00 to 10:00 ET on tip day | none | none |
 | `day` | 10:00 ET to tip-3 hours | hourly | none |
 | `final` | tip-3 hours to tip-10 minutes | every 30 minutes | every 30 minutes |
-| `closing` | tip-10 to tip-5 minutes | one fetch | one fetch |
+| `closing` | tip-10 to tip-5 minutes | every beat until one populated snapshot | same |
 
 While BestBook is healthy (below), every row is planned but not called;
 BestBook polls those windows every beat instead (crf04/statsplus#533).
@@ -5165,9 +5165,9 @@ records nothing, so after a fallback the first beat polls every due game.
 Each beat re-derives the source from that row and the clock, so a crash
 anywhere converges, and a change of source logs one line (a fallback reaches
 Sentry). The historical backfill stays on the Odds API. BestBook times its
-windows from the game's scheduled tip, as the Odds API's closing snapshot is,
-never from its own listed start. BestBook runs only for
-`ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
+windows from the Event Catalog's scheduled tip, never from its own listed
+start; the Odds API times them from its event's `commence_time`. BestBook
+runs only for `ODDS_API_REGIONS=us`; without `BESTBOOK_API_KEY` the beat is exactly the
 Odds API beat above. The key is sent only in an `Authorization: Bearer`
 header, never in a URL; errors carry the endpoint path and a closed reason, a
 log filter strips the key from the HTTP library's logging, and
