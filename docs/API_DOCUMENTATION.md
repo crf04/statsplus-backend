@@ -184,7 +184,8 @@ is recorded and when. The only HTTP surface is the connector's report:
 
 `GET /api/usage/mcp-status` requires a signed-in, admitted account and takes no
 parameters. A 200 response returns `{"last_success_at":"2026-10-15T01:30:00+00:00"}`
-(UTC) for the caller's latest recorded successful MCP tool call across clients,
+(UTC) for the caller's latest recorded successful MCP tool call across clients
+within the past 24 hours (both endpoints inclusive),
 or `{"last_success_at":null}` when none is recorded. Responses use
 `Cache-Control: no-store`. Reporting is asynchronous and best effort. This is
 historical activity only. It cannot confirm current access or a particular

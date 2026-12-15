@@ -20,7 +20,7 @@ import os
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Final
 
 from flask import g, request
@@ -261,9 +261,15 @@ class UsageEventService:
     # -- MCP tool calls -------------------------------------------------------
 
     def last_mcp_success(self, firebase_uid: str) -> datetime | None:
+        now = self._clock()
+        since = now - timedelta(hours=24)
         with get_session(self.engine) as session:
             last = session.scalar(
                 select(func.max(UsageEvent.occurred_at)).where(
+                    # Narrow the scan with idx_usage_events_day_name before
+                    # applying the exact rolling window, including across DST.
+                    UsageEvent.day.between(slate_date_for_instant(since), slate_date_for_instant(now)),
+                    UsageEvent.occurred_at.between(since, now),
                     UsageEvent.firebase_uid == firebase_uid,
                     UsageEvent.name == EVENT_MCP_TOOL_CALL,
                     UsageEvent.source == SOURCE_MCP,
@@ -271,7 +277,9 @@ class UsageEventService:
                 )
             )
         # SQLite drops the offset when storing our UTC instants.
-        return last.replace(tzinfo=UTC) if last and last.tzinfo is None else last and last.astimezone(UTC)
+        if last is None:
+            return None
+        return last.replace(tzinfo=UTC) if last.tzinfo is None else last.astimezone(UTC)
 
     def record_tool_call(
         self,

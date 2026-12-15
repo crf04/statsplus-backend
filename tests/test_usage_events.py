@@ -326,6 +326,7 @@ def test_the_local_auth_bypass_user_records_nothing(client, engine, usage, monke
     )
 
     assert (response.status_code, tool_call.status_code) == (200, 204)
+    assert _call(client, "get", "/api/usage/mcp-status", token=None).status_code == 401
     assert _events(engine) == []
 
 
@@ -752,9 +753,13 @@ def test_mcp_status_only_shows_this_accounts_latest_success(client, clock):
     assert _call(client, "get", path, token="u2").get_json() == {"last_success_at": None}
     clock.instant = datetime(2026, 10, 15, 1, 30, tzinfo=UTC)
     _post(client, CALL)
-    clock.instant = datetime(2026, 10, 16, 1, 30, tzinfo=UTC)
+    clock.instant = datetime(2026, 10, 15, 2, 30, tzinfo=UTC)
     _post(client, CALL, token="u2")
     _post(client, {**CALL, "outcome": "error"})
     response = _call(client, "get", path)
     assert response.cache_control.no_store
     assert response.get_json() == {"last_success_at": "2026-10-15T01:30:00+00:00"}
+    clock.instant = datetime(2026, 10, 16, 1, 30, tzinfo=UTC)
+    assert _call(client, "get", path).get_json() == {"last_success_at": "2026-10-15T01:30:00+00:00"}
+    clock.instant = datetime(2026, 10, 16, 1, 30, 1, tzinfo=UTC)
+    assert _call(client, "get", path).get_json() == {"last_success_at": None}
