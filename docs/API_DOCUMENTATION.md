@@ -22,7 +22,7 @@ the service returns `503 Service Unavailable`. Missing or invalid tokens return
 Authentication levels:
 
 - Anonymous (crf04/statsplus#211): `GET /api/games/slate`, `GET /api/games/slate/edges`, `GET /api/games/ladder`, `GET /api/games/game_logs/preview.png` (crf04/statsplus#285), `GET /api/games/slate/preview.png` and `GET /api/games/matchup/preview.png` (crf04/statsplus#320), `GET /api/reports/<id>/meta` and `GET /api/reports/<id>/preview.png` (crf04/statsplus#342), and `GET /api/research` and `GET /api/research/authors/<handle>` (crf04/statsplus#372). They carry no auth check, so any `Authorization` header (a waitlisted user's token included) is ignored, never refused, and the [rate limiter](#rate-limits) counts the caller by client IP in the unauthenticated bucket.
-- Required: `GET /api/games/matchup`, `GET /api/games/board`, `GET /api/injuries`, `GET /api/injury_scenarios`, `GET /api/games/rotation`, `GET /api/games/seasons`, `GET /api/players/season_stats`, `GET /api/games/matchup/selection`, `GET /api/dfs/board`, `POST /api/nl-query`, `POST /api/usage/mcp-tool-calls`, `GET /api/diet/baselines`, `GET /api/teams/<tricode>/season-minutes`, `GET /api/minutes/slates` and `GET /api/minutes/slates/<date>` (crf04/statsplus#534), and most `/api/user/*` routes.
+- Required: `GET /api/usage/mcp-status`, `GET /api/games/matchup`, `GET /api/games/board`, `GET /api/injuries`, `GET /api/injury_scenarios`, `GET /api/games/rotation`, `GET /api/games/seasons`, `GET /api/players/season_stats`, `GET /api/games/matchup/selection`, `GET /api/dfs/board`, `POST /api/nl-query`, `POST /api/usage/mcp-tool-calls`, `GET /api/diet/baselines`, `GET /api/teams/<tricode>/season-minutes`, `GET /api/minutes/slates` and `GET /api/minutes/slates/<date>` (crf04/statsplus#534), and most `/api/user/*` routes.
 - Admin-only: `GET`/`PUT /api/admin/signups`, `GET /api/admin/users`, `POST /api/admin/users/<uid>/admit`, `PUT /api/admin/users/<uid>/cohort`, `GET /api/admin/research-activity`, `PUT /api/admin/users/<uid>/public-handle`, `POST /api/admin/reports/<id>/takedown`, `PUT /api/admin/reports/<id>/featured`, `PUT /api/admin/minutes/slates/<date>` (crf04/statsplus#534), `GET /api/user/admin/stats`, every `/api/data/*` endpoint (including `GET /api/data/jobs/<job_id>`), and `PUT /api/players/fetch`.
 - Optional: player and team read routes, plus `POST /api/user/activity/ping`.
 - Optional, waitlisted accepted: `GET /api/reports/<id>` (crf04/statsplus#342). A valid token only adds `is_author`; a waitlisted account's token is attached, never refused.
@@ -181,6 +181,15 @@ Sunday as `as_of`.
 The backend records first-party usage events (crf04/statsplus#261) in
 `usage_events`; see [ARCHITECTURE.md](ARCHITECTURE.md#usage-events-261) for what
 is recorded and when. The only HTTP surface is the connector's report:
+
+`GET /api/usage/mcp-status` requires a signed-in, admitted account and takes no
+parameters. A 200 response returns `{"last_success_at":"2026-10-15T01:30:00+00:00"}`
+(UTC) for the caller's latest recorded successful MCP tool call across clients
+within the past 24 hours (both endpoints inclusive),
+or `{"last_success_at":null}` when none is recorded. Responses use
+`Cache-Control: no-store`. Reporting is asynchronous and best effort. This is
+historical activity only. It cannot confirm current access or a particular
+client. Standard error responses apply (401, 403, 500).
 
 `POST /api/usage/mcp-tool-calls` (required auth) stores one `mcp_tool_call` row
 for the signed-in account.

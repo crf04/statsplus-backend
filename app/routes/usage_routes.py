@@ -2,9 +2,9 @@
 
 import re
 
-from flask import Blueprint, request
+from flask import Blueprint, jsonify, request
 
-from app.errors import InvalidInputError, route_error_boundary
+from app.errors import AuthenticationRequiredError, InvalidInputError, route_error_boundary
 from app.models.usage_event import OUTCOMES, SOURCE_MCP
 from app.services.usage_events import CLIENT_HEADER, request_source
 from app.utils.auth import get_current_user, require_auth
@@ -51,3 +51,17 @@ def post_mcp_tool_call():
     if user and user.get("uid") and not user.get("is_dev_bypass"):
         usage_event_service.submit_tool_call(user["uid"], tool, outcome, latency_ms)
     return "", 204
+
+
+@usage_bp.route("/mcp-status", methods=["GET"])
+@require_auth
+@route_error_boundary("Failed to check connector activity.")
+def get_mcp_status():
+    """Show recorded success across clients, never the state of an OAuth grant."""
+    user = get_current_user()
+    if not user or not user.get("uid") or user.get("is_dev_bypass"):
+        raise AuthenticationRequiredError()
+    last = usage_event_service.last_mcp_success(user["uid"])
+    response = jsonify(last_success_at=last.isoformat() if last else None)
+    response.cache_control.no_store = True
+    return response

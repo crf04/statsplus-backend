@@ -326,6 +326,7 @@ def test_the_local_auth_bypass_user_records_nothing(client, engine, usage, monke
     )
 
     assert (response.status_code, tool_call.status_code) == (200, 204)
+    assert _call(client, "get", "/api/usage/mcp-status", token=None).status_code == 401
     assert _events(engine) == []
 
 
@@ -743,3 +744,33 @@ def test_a_refused_builder_publish_records_no_report_published(client, engine):
 
     assert _call(client, "post", "/api/user/reports", json=body).status_code == 400
     assert _events(engine) == [_active("u1", "web")]
+
+
+def test_mcp_status_only_shows_this_accounts_latest_success(client, clock):
+    path = "/api/usage/mcp-status"
+    assert _call(client, "get", path, token=None).status_code == 401
+    _post(client, CALL)
+    assert _call(client, "get", path, token="u2").get_json() == {"last_success_at": None}
+    clock.instant = datetime(2026, 10, 15, 1, 30, tzinfo=UTC)
+    _post(client, CALL)
+    clock.instant = datetime(2026, 10, 15, 2, 30, tzinfo=UTC)
+    _post(client, CALL, token="u2")
+    _post(client, {**CALL, "outcome": "error"})
+    response = _call(client, "get", path)
+    assert response.cache_control.no_store
+    assert response.get_json() == {"last_success_at": "2026-10-15T01:30:00+00:00"}
+    clock.instant = datetime(2026, 10, 16, 1, 30, tzinfo=UTC)
+    assert _call(client, "get", path).get_json() == {"last_success_at": "2026-10-15T01:30:00+00:00"}
+    clock.instant = datetime(2026, 10, 16, 1, 30, 1, tzinfo=UTC)
+    assert _call(client, "get", path).get_json() == {"last_success_at": None}
+
+
+def test_mcp_status_spans_three_eastern_dates_at_spring_forward_and_ignores_future_calls(client, clock):
+    # Saturday 11:30pm EST is exactly 24 hours before Monday 12:30am EDT.
+    clock.instant = datetime(2027, 3, 14, 4, 30, tzinfo=UTC)
+    assert _post(client, CALL).status_code == 204
+    clock.instant = datetime(2027, 3, 15, 4, 30, 1, tzinfo=UTC)
+    assert _post(client, CALL).status_code == 204
+    clock.instant = datetime(2027, 3, 15, 4, 30, tzinfo=UTC)
+    response = _call(client, "get", "/api/usage/mcp-status")
+    assert response.get_json() == {"last_success_at": "2027-03-14T04:30:00+00:00"}
