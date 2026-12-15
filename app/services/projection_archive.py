@@ -695,8 +695,8 @@ def _with_priced_other_lines(connection: Any, rows: Sequence[Any]) -> tuple[Any,
     game, with a price from the same provider, for the same player, game and
     market at a different line, the provider posted the unpriced line beside a
     priced one (crf04/statsplus#495).  Two statements: the unpriced rows'
-    snapshots, then every observation in them, each read once; the markets
-    there that were ever mapped to one of their players are picked out here.
+    snapshots, then their priced lines. Rank before filtering by player or
+    price so a later correction cannot resurrect a superseded line.
     A market self-join in SQL was planned as one probe of the whole poll per
     market (146k buffer hits for one game's pool in production).
     """
@@ -718,10 +718,9 @@ def _with_priced_other_lines(connection: Any, rows: Sequence[Any]) -> tuple[Any,
         )
     }
     players = {int(row["canonical_player_id"]) for row in candidates}
-    in_poll = connection.execute(
+    ranked = (
         select(
             observation.c.snapshot_id,
-            observation.c.source_ordinal,
             observation.c.provider,
             observation.c.canonical_game_id,
             observation.c.canonical_player_id,
@@ -731,43 +730,36 @@ def _with_priced_other_lines(connection: Any, rows: Sequence[Any]) -> tuple[Any,
             observation.c.line_value,
             observation.c.over_price,
             observation.c.under_price,
-            generation.c.created_at,
-            generation.c.generation_id,
+            func.row_number()
+            .over(
+                partition_by=(observation.c.snapshot_id, observation.c.source_ordinal),
+                order_by=(generation.c.created_at.desc(), generation.c.generation_id.desc()),
+            )
+            .label("position"),
         )
         .select_from(observation.join(generation, generation.c.generation_id == observation.c.generation_id))
         .where(observation.c.snapshot_id.in_(sorted(set(snapshots.values()))))
-    ).all()
-    touched = {
-        (str(found.snapshot_id), int(found.source_ordinal))
-        for found in in_poll
-        if found.canonical_player_id is not None and int(found.canonical_player_id) in players
-    }
-    newest: dict[tuple[str, int], Any] = {}
-    for found in in_poll:
-        market = (str(found.snapshot_id), int(found.source_ordinal))
-        if market not in touched:
-            continue
-        current = newest.get(market)
-        order = (assume_utc(found.created_at), str(found.generation_id))
-        if current is None or order > (assume_utc(current.created_at), str(current.generation_id)):
-            newest[market] = found
+        .subquery()
+    )
+    lines = select(
+        ranked.c.snapshot_id,
+        ranked.c.provider,
+        ranked.c.canonical_game_id,
+        ranked.c.canonical_player_id,
+        ranked.c.market_category,
+        ranked.c.line_value,
+    ).where(
+        ranked.c.position == 1,
+        ranked.c.canonical_player_id.in_(players),
+        ranked.c.market_status == MarketStatus.AVAILABLE.value,
+        ranked.c.scoring_period == ScoringPeriod.FULL_GAME.value,
+        ranked.c.line_value.is_not(None),
+        or_(ranked.c.over_price.is_not(None), ranked.c.under_price.is_not(None)),
+    )
     priced: dict[tuple[str, str, str, int, str], set[float]] = {}
-    for found in newest.values():
-        if (
-            found.market_status == MarketStatus.AVAILABLE.value
-            and found.scoring_period == ScoringPeriod.FULL_GAME.value
-            and found.line_value is not None
-            and found.canonical_player_id is not None
-            and (found.over_price is not None or found.under_price is not None)
-        ):
-            key = (
-                str(found.snapshot_id),
-                str(found.provider),
-                str(found.canonical_game_id),
-                int(found.canonical_player_id),
-                str(found.market_category),
-            )
-            priced.setdefault(key, set()).add(float(found.line_value))
+    for snapshot, provider, game, player, category, line in connection.execute(lines):
+        key = (str(snapshot), str(provider), str(game), int(player), str(category))
+        priced.setdefault(key, set()).add(float(line))
 
     def priced_other_line(row: Any) -> bool:
         key = (

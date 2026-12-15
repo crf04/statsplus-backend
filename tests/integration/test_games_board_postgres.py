@@ -259,7 +259,7 @@ def test_unpriced_lines_are_labelled_from_their_poll_on_postgres(board, client):
 @pytest.mark.parametrize("nested_loops", [False, True])
 def test_the_same_poll_priced_line_lookup_reads_each_poll_row_once(dependencies, nested_loops):
     """Forty unpriced points lines, each beside a priced alternate in the same poll: every one is
-    labelled, and the lookup reads each of the poll's 80 observations once, however the planner
+    labelled, and the lookup reads each of the poll's 81 observations once, however the planner
     joins.  Production planned the old market self-join as one probe of the whole poll per market
     (922 probes of 1,676 rows each, 146k buffer hits, for one game on 2026-11-28)."""
 
@@ -283,6 +283,8 @@ def test_the_same_poll_priced_line_lookup_reads_each_poll_row_once(dependencies,
             ),
         )
     ]
+    # One unrelated player has a priced line but no unpriced candidate.
+    markets.append(_market(catalog, "novig", TATUM, "points", "13.5", (-115, -105)))
     ProjectionArchive(engine, catalog).ingest_complete_snapshot(
         _snapshot("novig", markets, NOW), query=QUERY, accepted_at=NOW
     )
@@ -318,8 +320,12 @@ def test_the_same_poll_priced_line_lookup_reads_each_poll_row_once(dependencies,
             yield from scans(child)
 
     assert {row["canonical_player_id"]: row.get("priced_other_line") for row in labelled} == {
-        player[0]: True for player in players
+        **{player[0]: True for player in players},
+        TATUM[0]: None,
     }
+    # Only the priced alternates should cross into the web worker. The forty
+    # unpriced lines are already in its input.
+    assert plans[-1]["Plan"]["Actual Rows"] == 40
     # The first statement finds the unpriced rows' poll by observation id; the second reads the poll.
     poll_read = plans[-1]["Plan"]
     visited = sum(
@@ -332,7 +338,7 @@ def test_the_same_poll_priced_line_lookup_reads_each_poll_row_once(dependencies,
         for node in scans(poll_read)
         if node.get("Relation Name") == "projection_observations"
     )
-    assert (len(statements), visited) == (2, 80)
+    assert (len(statements), visited) == (2, 81)
 
 
 def test_a_closing_set_labels_its_unpriced_lines_on_postgres(board, client):

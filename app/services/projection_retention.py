@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, delete, func, insert, or_, select, text, update
+from sqlalchemy import delete, func, insert, or_, select, text, tuple_, update
 from sqlalchemy.engine import Engine
 
 from app.domain.utc import assume_utc, utc_now
@@ -873,13 +873,9 @@ def _closing_set_ids(connection: Any, scope: _Scope, games: list[str]) -> dict[s
 def _after(cursor: tuple[Any, Any] | None) -> tuple[Any, ...]:
     if cursor is None:
         return ()
-    observed_at, observation_id = cursor
-    return (
-        or_(
-            _OBS.c.observed_at > observed_at,
-            and_(_OBS.c.observed_at == observed_at, _OBS.c.observation_id > observation_id),
-        ),
-    )
+    # A row comparison lets Postgres seek to the timestamp in the existing
+    # index, including the rest of the poll when a batch ends mid-timestamp.
+    return (tuple_(_OBS.c.observed_at, _OBS.c.observation_id) > cursor,)
 
 
 def _ids_in(connection: Any, column: Any, ids: list[str]) -> set[str]:
