@@ -283,13 +283,16 @@ def _number(value: Any, path: str, maximum: float | None = None) -> float:
     return value
 
 
+# The one form build.py writes; anything else Python would read is refused so the
+# web decoder can match it exactly.
+TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-](?:[01]\d|2[0-3]):[0-5]\d")
+
+
 def _timestamp(value: Any, path: str) -> datetime:
-    if not isinstance(value, str):
-        raise _refuse(path, "must be an ISO 8601 timestamp with an offset")
+    if not isinstance(value, str) or not TIMESTAMP.fullmatch(value):
+        raise _refuse(path, "must be a timestamp like 2026-12-10T11:42:00-05:00")
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError as error:
-        raise _refuse(path, "must be an ISO 8601 timestamp with an offset") from error
-    if parsed.tzinfo is None:
-        raise _refuse(path, "must be an ISO 8601 timestamp with an offset")
+        raise _refuse(path, "must be a timestamp like 2026-12-10T11:42:00-05:00") from error
     return parsed

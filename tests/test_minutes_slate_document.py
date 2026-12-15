@@ -59,6 +59,31 @@ REFUSALS = [
     pytest.param(_set("date", "2026-02-30"), "date", id="date-not-a-day"),
     pytest.param(_set("date", "12/10/2026"), "date", id="date-format"),
     pytest.param(_set("updated_at", "2026-12-10T11:42:00"), "updated_at", id="updated-at-no-offset"),
+    # Only the form build.py writes: YYYY-MM-DDTHH:MM:SS±HH:MM.
+    pytest.param(_set("updated_at", "2026-12-10T11:42:00Z"), "updated_at", id="updated-at-zulu"),
+    pytest.param(
+        _set("updated_at", "2026-12-10T11:42:00-0500"), "updated_at", id="updated-at-compact-offset"
+    ),
+    pytest.param(_set("updated_at", "2026-12-10T11:42-05:00"), "updated_at", id="updated-at-no-seconds"),
+    pytest.param(
+        _set("updated_at", "2026-12-10T11:42.5-05:00"), "updated_at", id="updated-at-fractional-minute"
+    ),
+    pytest.param(
+        _set("updated_at", "2026-12-10T11:42:00.5-05:00"), "updated_at", id="updated-at-fractional-second"
+    ),
+    pytest.param(
+        _set("updated_at", "2026-12-10T11:42:00+00:00:00.5"), "updated_at", id="updated-at-second-offset"
+    ),
+    pytest.param(_set("updated_at", "2026-W50-4T11:42:00-05:00"), "updated_at", id="updated-at-week-date"),
+    pytest.param(_set("updated_at", "2026-12-10 11:42:00-05:00"), "updated_at", id="updated-at-space"),
+    pytest.param(_set("updated_at", "2026-12-10T25:42:00-05:00"), "updated_at", id="updated-at-hour-25"),
+    pytest.param(
+        _set("updated_at", "2026-12-10T11:42:00-05:60"), "updated_at", id="updated-at-offset-minute-60"
+    ),
+    pytest.param(_set("updated_at", "2026-12-10T11:42:00+24:00"), "updated_at", id="updated-at-offset-24h"),
+    pytest.param(
+        _set("games", 0, "tip_at", "2026-12-10T19:00:00-0500"), "games[0].tip_at", id="tip-compact-offset"
+    ),
     pytest.param(_set("finished", 1), "finished", id="finished-not-bool"),
     # games
     pytest.param(
