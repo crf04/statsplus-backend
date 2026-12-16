@@ -25,8 +25,8 @@ from urllib.parse import quote
 
 import requests
 
+from app.providers import odds_api
 from app.providers.odds_api import (
-    MARKET_CATEGORIES,
     BookQuote,
     OddsEvent,
     ParsedEventOdds,
@@ -41,6 +41,19 @@ OVER, UNDER = "yes", "no"
 #: An exchange line whose two implied probabilities sum above this carries
 #: too much spread to stand for the market (crf04/statsplus#533).
 MAX_OVERROUND = 1.15
+
+#: BestBook's full-game player markets and their Matchup categories, in
+#: ``book_lines`` contract order: the Odds API's eight, then five more it
+#: serves at no extra cost (crf04/statsplus#544).  The Odds API keeps
+#: requesting only its own eight.
+MARKET_CATEGORIES: Mapping[str, str] = {
+    **odds_api.MARKET_CATEGORIES,
+    "player_field_goals": "FGM",
+    "player_steals": "STL",
+    "player_blocks": "BLK",
+    "player_steals_blocks": "STKS",
+    "player_turnovers": "TOV",
+}
 
 #: ``(line, over, under)``: the main line a book posts for one player and market.
 MainLine = tuple[float, int, int]
@@ -186,7 +199,7 @@ def parse_events(payload: Any) -> BestBookEvents:
 def parse_event_lines(payload: Any) -> BestBookLines:
     """Normalize one ``/v1/events/{id}/lines`` body into main-line quotes.
 
-    Only full-game lines of the eight ``MARKET_CATEGORIES`` markets from the
+    Only full-game lines of BestBook's ``MARKET_CATEGORIES`` markets from the
     ``BOOKS`` are read.  Each (book, player, market) group yields the main
     line its book's rule picks, or nothing: a group without one is counted in
     ``no_main_line_omitted`` and a group with several in
@@ -348,6 +361,7 @@ class BestBookClient:
 
 __all__ = [
     "BOOKS",
+    "MARKET_CATEGORIES",
     "MAX_OVERROUND",
     "SERVED_BOOKS",
     "BestBookClient",

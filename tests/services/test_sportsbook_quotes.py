@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, func, insert, select
 from app.migrations import run_migrations
 from app.models.sportsbook_odds import SportsbookPropLatest, SportsbookPropQuote
 from app.services.sportsbook_quotes import (
+    BOOK_LINE_CATEGORIES,
     ResolvedQuote,
     SportsbookQuoteReader,
     SportsbookQuoteStore,
@@ -340,6 +341,44 @@ def test_reader_returns_only_that_games_players_and_empty_for_unknown_games(stor
 
     assert set(store.reader.book_lines(GAME, now=T0, started=False)) == {2544}
     assert store.reader.book_lines("0022600999", now=T0, started=False) == {}
+
+
+def test_book_lines_serve_a_steals_line_and_the_categories_keep_contract_order(store):
+    poll(
+        store,
+        [
+            q(2544, "STL", "draftkings", 1.5, 125, -160),
+            q(2544, "STL", "pinnacle", 1.5, 130, -155),
+            q(2544, "TOV", "fanduel", 3.5, -110, -120),
+            q(2544, "PTS", "draftkings", 27.5, -115, -105),
+        ],
+    )
+
+    lines = store.reader.book_lines(GAME, now=T0, started=False)[2544]
+
+    assert set(lines) == {"PTS", "STL", "TOV"}
+    assert [
+        (book["book"], book["line"], book["over"], book["under"], book["best_over"], book["best_under"])
+        for book in lines["STL"]["books"]
+    ] == [
+        ("draftkings", 1.5, 125, -160, False, False),
+        ("pinnacle", 1.5, 130, -155, True, True),
+    ]
+    assert BOOK_LINE_CATEGORIES == (
+        "PTS",
+        "REB",
+        "AST",
+        "3PM",
+        "PRA",
+        "PR",
+        "PA",
+        "RA",
+        "FGM",
+        "STL",
+        "BLK",
+        "STKS",
+        "TOV",
+    )
 
 
 def test_reader_drops_a_stored_offshore_row_defensively(store):

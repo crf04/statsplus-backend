@@ -24,8 +24,8 @@ from app.models.sportsbook_odds import (
     SportsbookPropLatest,
     SportsbookPropQuote,
 )
-from app.providers.bestbook import SERVED_BOOKS
-from app.providers.odds_api import BOOK_ALLOWLIST, MARKET_CATEGORIES
+from app.providers.bestbook import MARKET_CATEGORIES, SERVED_BOOKS
+from app.providers.odds_api import BOOK_ALLOWLIST
 from app.services.request_reads import read_connection
 
 #: Every book the store holds and the readers serve: the Odds API's regulated
@@ -33,7 +33,8 @@ from app.services.request_reads import read_connection
 #: keeps only its own ``BOOK_ALLOWLIST``.
 SPORTSBOOK_BOOKS = BOOK_ALLOWLIST | SERVED_BOOKS
 
-#: The categories ``book_lines`` may carry, in contract order.
+#: The categories ``book_lines`` may carry, in contract order: the Odds API's
+#: eight, then BestBook's FGM, STL, BLK, STKS and TOV (crf04/statsplus#544).
 BOOK_LINE_CATEGORIES = tuple(MARKET_CATEGORIES.values())
 #: A quote read longer ago than this before its game starts is stale
 #: (crf04/statsplus#496).

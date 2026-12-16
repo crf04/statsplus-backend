@@ -5148,8 +5148,13 @@ lines whose implied probabilities sum to at most 1.15; on the 2026-12-02 probe
 Rock consensus line and 92% within a point. A (book, player, market) group
 with no main line, or with several (a tie for ProphetX), is omitted and
 counted (`no_main_line_omitted`, `multi_line_omitted`), never guessed. Only
-`period: "full"` lines of the eight markets are read, and a response with
-`live: false` stores nothing. The Odds API keeps only its own six books
+`period: "full"` lines of BestBook's thirteen markets (`bestbook.MARKET_CATEGORIES`:
+the Odds API's eight, then `player_field_goals` FGM, `player_steals` STL,
+`player_blocks` BLK, `player_steals_blocks` STKS and `player_turnovers` TOV,
+crf04/statsplus#544) are requested and read, and a response with
+`live: false` stores nothing. The Odds API still requests only its own eight
+(`odds_api.MARKET_CATEGORIES`, so its `CALL_COST` is unchanged), and its
+fallback, closing-line backfill and PrizePicks rows carry only those eight. The Odds API keeps only its own six books
 (`odds_api.BOOK_ALLOWLIST`, unchanged); `sportsbook_quotes.SPORTSBOOK_BOOKS`,
 the union, is what the store holds and the readers serve, and
 `closing_lines.BOOK_ORDER` ranks exactly those nine.
