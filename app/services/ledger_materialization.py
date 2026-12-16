@@ -8,6 +8,7 @@ import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from math import isfinite
 from typing import Any, ClassVar
 from uuid import uuid4
 
@@ -20,6 +21,7 @@ from app.domain.slate_time import slate_date_for_instant
 from app.models.canonical_game_ledger import CanonicalGameLedgerGame
 from app.models.collection_control import CollectionManifest, CollectionObservation, CompositionJob
 from app.services.canonical_game_ledger import (
+    LEDGER_PROVIDER_COUNT_KEYS,
     CanonicalGame,
     CanonicalGameLedgerRepository,
     LedgerPublicationRecord,
@@ -98,6 +100,9 @@ def _pbp_metrics(
         values = tuple(row.get(key, 0) for key in keys)
         return values if all(type(n) is int and n >= 0 for n in values) else None
 
+    def corrected(wire: str) -> bool:
+        return LEDGER_PROVIDER_COUNT_KEYS.get(wire) in row
+
     assists = counts("TwoPtAssists", "ThreePtAssists", "AssistPoints")
     if assists:
         twos, threes, points = assists
@@ -118,6 +123,62 @@ def _pbp_metrics(
     fouls = counts(*_SHOOTING_FOUL_FIELDS)
     if fouls_observed and fouls:
         result["pbp_shooting_fouls_drawn"] = sum(fouls)
+        result["pbp_2pt_fouls_drawn"], result["pbp_3pt_fouls_drawn"] = fouls
+
+    trips = counts("2pt And 1 Free Throw Trips", "3pt And 1 Free Throw Trips")
+    if (
+        trips
+        and (fouls_observed or any(trips))
+        and trips[0] <= player.two_pointers_made
+        and trips[1] <= player.three_pointers_made
+        and not corrected("FG2M")
+        and not corrected("FG3M")
+    ):
+        result["pbp_and_one_trips"] = sum(trips)
+
+    for kind, attempted in ((2, player.two_pointers_attempted), (3, player.three_pointers_attempted)):
+        distance = row.get(f"Avg{kind}ptShotDistance")
+        if (
+            attempted
+            and not corrected(f"FG{kind}A")
+            and type(distance) in (int, float)
+            and distance >= 0
+            and isfinite(distance)
+        ):
+            result[f"pbp_avg_{kind}pt_distance"] = distance
+
+    for wire, field, total, limit in (
+        ("PtsPutbacks", "pbp_putback_pts", "Points", player.points),
+        ("SecondChancePoints", "pbp_second_chance_pts", "Points", player.points),
+        ("PenaltyPoints", "pbp_penalty_pts", "Points", player.points),
+        ("SelfOReb", "pbp_self_oreb", "OffRebounds", player.offensive_rebounds),
+        ("RecoveredBlocks", "pbp_recovered_blk", "Blocks", player.blocks),
+    ):
+        value = counts(wire)
+        if value and value[0] <= limit and not corrected(total):
+            result[field] = value[0]
+
+    steals = counts("BadPassSteals", "LostBallSteals")
+    if steals and sum(steals) == player.steals:
+        result["pbp_bad_pass_stl"], result["pbp_lost_ball_stl"] = steals
+
+    turnovers = counts("LiveBallTurnovers", "DeadBallTurnovers")
+    if turnovers and sum(turnovers) == player.turnovers:
+        live, dead = turnovers
+        result["pbp_live_tov"], result["pbp_dead_tov"] = turnovers
+        # PBPStats assigns every live turnover to one of these two types.
+        # Out-of-bounds plays are separate dead-ball counters, alongside travels etc.
+        causes = counts(
+            "BadPassTurnovers",
+            "LostBallTurnovers",
+            "BadPassOutOfBoundsTurnovers",
+            "LostBallOutOfBoundsTurnovers",
+        )
+        if causes:
+            bad, lost, bad_out, lost_out = causes
+            if bad + lost == live and bad_out + lost_out <= dead:
+                result["pbp_bad_pass_tov"] = bad + bad_out
+                result["pbp_lost_ball_tov"] = lost + lost_out
     return result
 
 

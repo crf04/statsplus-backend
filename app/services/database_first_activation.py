@@ -248,7 +248,8 @@ def decode_player_game_logs(payload: Any, *, season: str | None = None) -> tuple
     Matchups and Selection services.
     """
 
-    from app.services.player_game_log_repository import PBP_COUNTS, PUBLICATION_ONLY, PlayerGameLogRecord
+    from app.domain.pbp_metrics import PBP_COUNTS, PBP_DISTANCES
+    from app.services.player_game_log_repository import PUBLICATION_ONLY, PlayerGameLogRecord
 
     stream_key = "player_game_logs"
     decoded = []
@@ -314,8 +315,12 @@ def decode_player_game_logs(payload: Any, *, season: str | None = None) -> tuple
         for field in PBP_COUNTS:
             if row.get(field) is not None:
                 values[field] = _strict_int(row[field], field=field, stream_key=stream_key, minimum=0)
-        if values.get("pbp_unassisted_fgm", 0) > values["field_goals_made"]:
-            raise PublicationPayloadError("pbp_unassisted_fgm exceeds field_goals_made")
+        for field in ("pbp_unassisted_fgm", "pbp_and_one_trips"):
+            if values.get(field, 0) > values["field_goals_made"]:
+                raise PublicationPayloadError(f"{field} exceeds field_goals_made")
+        for field in PBP_DISTANCES:
+            if row.get(field) is not None:
+                values[field] = _strict_float(row[field], field=field, stream_key=stream_key, minimum=0)
         if row.get("pbp_shot_quality") is not None:
             quality = _strict_float(
                 row["pbp_shot_quality"], field="pbp_shot_quality", stream_key=stream_key, minimum=0

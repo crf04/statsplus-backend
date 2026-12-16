@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from app.domain.pbp_metrics import PBP_MEANS, PBP_RATIOS
 from app.domain.team_matchup_taxonomy import (
     PLAY_TYPES,
     SHOT_TYPE_DISPLAY_TO_STORED,
@@ -78,6 +79,8 @@ SUPPORTED_TEAM_FILTERS: tuple[str, ...] = (
 #: Stat columns that may be filtered by the player-self filters.  The service
 # computes the derived columns before applying these ranges.
 SUPPORTED_SELF_FILTER_STATS: tuple[str, ...] = (
+    *PBP_MEANS,
+    *PBP_RATIOS,
     "MIN",
     "PTS",
     "REB",

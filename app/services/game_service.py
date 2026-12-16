@@ -23,6 +23,7 @@ from nba_api.stats.static import teams
 from sqlalchemy.engine import Engine
 
 from app.config.settings import RuntimeSettings, get_runtime_settings
+from app.domain.pbp_metrics import PBP_MEANS, PBP_RATIOS
 from app.domain.play_type_matchup import complete_play_type_shares, play_type_matchup
 from app.domain.team_matchup_taxonomy import LEDGER_DEFENSE_SHEET_METRICS
 from app.models.game_logs import GameLogQuery, GameLogResponse
@@ -178,19 +179,20 @@ def _usage_average(frame: pd.DataFrame) -> dict[str, float | None]:
 def _pbp_averages(frame: pd.DataFrame) -> dict:
     coverage = {"TOTAL": len(frame)}
     result = {}
-    for key in ("PBP_AST_POINTS", "PBP_SHOOTING_FOULS_DRAWN", "PBP_SHOT_QUALITY"):
+    for key in PBP_MEANS:
         values = frame[key].dropna()
         coverage[key] = len(values)
         result[key] = (
             round(float(values.mean()), 6 if key == "PBP_SHOT_QUALITY" else 2) if len(values) else None
         )
-    eligible = frame["PBP_UNASSISTED_FGM"].notna() & (frame["FGM"] > 0)
-    coverage["PBP_SELF_FG_PCT"] = int(eligible.sum())
-    result["PBP_SELF_FG_PCT"] = (
-        round(float(frame.loc[eligible, "PBP_UNASSISTED_FGM"].sum() / frame.loc[eligible, "FGM"].sum()), 6)
-        if eligible.any()
-        else None
-    )
+    for key, numerator in PBP_RATIOS.items():
+        eligible = frame[key].notna()
+        coverage[key] = int(eligible.sum())
+        result[key] = (
+            round(float(frame.loc[eligible, numerator].sum() / frame.loc[eligible, "FGM"].sum()), 6)
+            if eligible.any()
+            else None
+        )
     return {**result, "PBP_COVERAGE": coverage}
 
 
@@ -814,6 +816,14 @@ class GameService:
             publication_snapshot=publication_snapshot,
         )
 
+        # Normalize older publications before applying inclusive self filters.
+        for key in (*PBP_MEANS, *PBP_RATIOS.values()):
+            if key not in full_game_logs:
+                full_game_logs[key] = float("nan")
+        makes = full_game_logs["FGM"].where(full_game_logs["FGM"] > 0)
+        for key, numerator in PBP_RATIOS.items():
+            full_game_logs[key] = full_game_logs[numerator].astype("Float64") / makes
+
         # Resolve opponent filters into one intersecting team set, read from
         # one publication generation so two filters cannot disagree about which
         # season and which activation they ranked.
@@ -846,19 +856,6 @@ class GameService:
             connection=connection,
         )
 
-        # Older sources and cached frames predate these publication fields.
-        for frame in (filtered_logs, full_game_logs):
-            for key in (
-                "PBP_AST_POINTS",
-                "PBP_SHOOTING_FOULS_DRAWN",
-                "PBP_SHOT_QUALITY",
-                "PBP_UNASSISTED_FGM",
-            ):
-                if key not in frame:
-                    frame[key] = None
-        filtered_logs["PBP_SELF_FG_PCT"] = filtered_logs["PBP_UNASSISTED_FGM"].astype(
-            "Float64"
-        ) / filtered_logs["FGM"].where(filtered_logs["FGM"] > 0)
         # Calculate statistics
         average_columns = [
             "MIN",
@@ -913,7 +910,7 @@ class GameService:
         closing_lines = self._closing_lines_for(filtered_logs, query.season_filter)
         filtered_logs.drop(
             [
-                "PBP_UNASSISTED_FGM",
+                *PBP_RATIOS.values(),
                 "PLAYER_NAME",
                 "PLAYER_ID",
                 "GAME_ID",

@@ -1830,8 +1830,10 @@ them regardless of age, and the season never reports complete until every
 governed game retains both team-summary and every player-row evidence.
 
 Game Logs composition joins the archived player rows already loaded for each
-game to its typed facts by player ID. It publishes shot quality, assist points,
-unassisted makes and shooting fouls drawn only from non-fallback evidence.
+game to its typed facts by player ID. It publishes shot quality and distances, scoring, assists, rebounds,
+turnovers, fouls, steals and recovered blocks only from non-fallback evidence.
+Game Logs computes unassisted and and-one shares before filtering and pools
+their numerators over eligible makes in each summary.
 A mismatch with corrected totals suppresses the affected split. The two- and
 three-point foul counts are sparse, so omitted counts mean zero only when
 the game contains shooting-foul evidence. No request reads the raw archive.

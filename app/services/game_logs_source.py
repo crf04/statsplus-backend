@@ -7,6 +7,7 @@ from typing import Any, Protocol
 
 import pandas as pd
 
+from app.domain.pbp_metrics import PBP_GAME_FIELDS
 from app.services.game_log_frame import GAME_LOG_FRAME_COLUMNS, derive_game_log_frame
 from app.services.publication_snapshot_calls import call_with_read_scope
 
@@ -237,10 +238,7 @@ def _record_to_primitive(record: Any) -> dict[str, Any]:
         "BLK": record.blocks,
         "PF": record.personal_fouls,
         "USG_PCT": record.usage_pct,
-        "PBP_SHOT_QUALITY": record.pbp_shot_quality,
-        "PBP_AST_POINTS": record.pbp_ast_points,
-        "PBP_UNASSISTED_FGM": record.pbp_unassisted_fgm,
-        "PBP_SHOOTING_FOULS_DRAWN": record.pbp_shooting_fouls_drawn,
+        **{field.upper(): getattr(record, field) for field in PBP_GAME_FIELDS},
     }
 
 

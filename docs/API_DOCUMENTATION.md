@@ -3516,6 +3516,18 @@ Each game row, filtered average and season average can include these nullable nu
 | `PBP_SELF_FG_PCT` | Unassisted makes divided by all field goals made | Total unassisted makes divided by total makes across eligible games |
 | `PBP_AST_POINTS` | Points scored on credited assists | Mean per covered game |
 | `PBP_SHOOTING_FOULS_DRAWN` | Shooting fouls drawn on twos and threes | Mean per covered game |
+| `PBP_PUTBACK_PTS`, `PBP_SECOND_CHANCE_PTS`, `PBP_PENALTY_PTS` | Points from putbacks, second chances and penalty situations, which can overlap | Mean per covered game |
+| `PBP_AVG_2PT_DISTANCE`, `PBP_AVG_3PT_DISTANCE` | Average attempt distance in feet for each shot type | Equally weighted mean of game values |
+| `PBP_SELF_OREB` | Rebounds of the player's own misses | Mean per covered game |
+| `PBP_LIVE_TOV`, `PBP_DEAD_TOV` | Live and dead ball turnovers | Mean per covered game |
+| `PBP_BAD_PASS_TOV`, `PBP_LOST_BALL_TOV` | Turnovers by cause, including out of bounds | Mean per covered game |
+| `PBP_2PT_FOULS_DRAWN`, `PBP_3PT_FOULS_DRAWN` | Shooting fouls drawn by shot type | Mean per covered game |
+| `PBP_AND_ONE_PCT` | And-one trips divided by made field goals | Total trips divided by total makes across eligible games |
+| `PBP_BAD_PASS_STL`, `PBP_LOST_BALL_STL`, `PBP_RECOVERED_BLK` | Steals by cause and recovered blocks | Mean per covered game |
+
+All these fields support inclusive self filters in the units above. For example,
+`self_filters[PBP_AND_ONE_PCT]=0,0.25` includes games from 0% through 25%.
+Games with missing values fail the range.
 
 Each summary includes `PBP_COVERAGE`, an object with a game count for each key
 and `TOTAL` for the complete sample. Missing evidence, inconsistent splits and
