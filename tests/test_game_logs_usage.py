@@ -42,6 +42,9 @@ def world(tmp_path):
         pbp_unassisted_fgm=0,
         pbp_ast_points=0,
         pbp_shot_quality=0.5,
+        pbp_and_one_trips=0,
+        pbp_avg_2pt_distance=4.25,
+        pbp_live_tov=2,
         pbp_shooting_fouls_drawn=2,
     )
     rows[1].update(field_goals_made=0, pbp_unassisted_fgm=0, pbp_ast_points=0)
@@ -50,6 +53,9 @@ def world(tmp_path):
         pbp_unassisted_fgm=4,
         pbp_ast_points=6,
         pbp_shot_quality=0.6,
+        pbp_and_one_trips=2,
+        pbp_avg_2pt_distance=8.25,
+        pbp_live_tov=0,
         pbp_shooting_fouls_drawn=0,
     )
     built.compose("player_game_logs", NEW, {"rows": rows})
@@ -272,6 +278,22 @@ def test_pbp_game_logs_pool_makes_and_exclude_missing_evidence(served, client):
     season = data["season_averages"][0]
     assert season["PBP_COVERAGE"] == {
         "TOTAL": 5,
+        "PBP_PUTBACK_PTS": 0,
+        "PBP_SECOND_CHANCE_PTS": 0,
+        "PBP_AVG_2PT_DISTANCE": 2,
+        "PBP_AVG_3PT_DISTANCE": 0,
+        "PBP_SELF_OREB": 0,
+        "PBP_LIVE_TOV": 2,
+        "PBP_DEAD_TOV": 0,
+        "PBP_BAD_PASS_TOV": 0,
+        "PBP_LOST_BALL_TOV": 0,
+        "PBP_2PT_FOULS_DRAWN": 0,
+        "PBP_3PT_FOULS_DRAWN": 0,
+        "PBP_AND_ONE_PCT": 2,
+        "PBP_PENALTY_PTS": 0,
+        "PBP_BAD_PASS_STL": 0,
+        "PBP_LOST_BALL_STL": 0,
+        "PBP_RECOVERED_BLK": 0,
         "PBP_SELF_FG_PCT": 2,
         "PBP_AST_POINTS": 3,
         "PBP_SHOT_QUALITY": 2,
@@ -298,3 +320,31 @@ def test_rejects_invalid_play_by_play_publication_values(field, value):
 
     with pytest.raises(PublicationPayloadError, match=field):
         decode_player_game_logs([_publication_row(**{field: value})], season=NEW)
+
+
+def test_pbp_filters_use_game_values_and_pool_only_covered_makes(served, client):
+    response = client.get(URL + "&self_filters[PBP_AND_ONE_PCT]=0,0.25&self_filters[PBP_SELF_FG_PCT]=0.5,1")
+    assert response.status_code == 200
+    data = response.get_json()
+    assert [row["GAME_DATE"] for row in data["game_logs"]] == ["2026-10-26"]
+    row = data["game_logs"][0]
+    assert row["PBP_AND_ONE_PCT"] == 0.25
+    assert "PBP_AND_ONE_TRIPS" not in row
+    assert row["PBP_LIVE_TOV"] == 0
+    assert data["averages"][0]["PBP_AVG_2PT_DISTANCE"] == 8.25
+    season = data["season_averages"][0]
+    assert season["PBP_AND_ONE_PCT"] == 0.2
+    assert season["PBP_LIVE_TOV"] == 1
+    assert season["PBP_AVG_2PT_DISTANCE"] == 6.25
+    assert season["PBP_COVERAGE"]["PBP_AVG_2PT_DISTANCE"] == 2
+    assert season["PBP_COVERAGE"]["PBP_AVG_3PT_DISTANCE"] == 0
+    assert season["PBP_AVG_3PT_DISTANCE"] is None
+
+
+@pytest.mark.parametrize(
+    "stat,bounds", [("PBP_LIVE_TOV", "0,0"), ("PBP_SHOT_QUALITY", "0.6,0.6"), ("PBP_AVG_2PT_DISTANCE", "8,9")]
+)
+def test_pbp_self_filter_excludes_missing_games(served, client, stat, bounds):
+    response = client.get(URL + f"&self_filters[{stat}]={bounds}")
+    assert response.status_code == 200
+    assert [r["GAME_DATE"] for r in response.get_json()["game_logs"]] == ["2026-10-26"]

@@ -25,6 +25,7 @@ from app.domain.nba_events import (
     REGULAR_SEASON_TYPE,
     validate_player_game_log_season_type,
 )
+from app.domain.pbp_metrics import PBP_GAME_FIELDS
 from app.domain.utc import assume_utc
 from app.errors import raise_if_query_timeout
 from app.models.collection_control import (
@@ -97,10 +98,25 @@ class PlayerGameLogRecord:
     pbp_ast_points: int | None = None
     pbp_unassisted_fgm: int | None = None
     pbp_shooting_fouls_drawn: int | None = None
+    pbp_putback_pts: int | None = None
+    pbp_second_chance_pts: int | None = None
+    pbp_self_oreb: int | None = None
+    pbp_live_tov: int | None = None
+    pbp_dead_tov: int | None = None
+    pbp_bad_pass_tov: int | None = None
+    pbp_lost_ball_tov: int | None = None
+    pbp_2pt_fouls_drawn: int | None = None
+    pbp_3pt_fouls_drawn: int | None = None
+    pbp_and_one_trips: int | None = None
+    pbp_penalty_pts: int | None = None
+    pbp_bad_pass_stl: int | None = None
+    pbp_lost_ball_stl: int | None = None
+    pbp_recovered_blk: int | None = None
+    pbp_avg_2pt_distance: float | None = None
+    pbp_avg_3pt_distance: float | None = None
 
 
-PBP_COUNTS = ("pbp_ast_points", "pbp_unassisted_fgm", "pbp_shooting_fouls_drawn")
-PUBLICATION_ONLY = ("usage_pct", "pbp_shot_quality", *PBP_COUNTS)
+PUBLICATION_ONLY = ("usage_pct", *PBP_GAME_FIELDS)
 
 
 def legacy_row(record: PlayerGameLogRecord) -> dict[str, Any]:
