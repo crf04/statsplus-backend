@@ -15,6 +15,7 @@ import requests
 from app.errors import _sanitize_diagnostic_detail
 from app.providers.odds_api import (
     BOOK_ALLOWLIST,
+    CALL_COST,
     DFS_BOOK_ALLOWLIST,
     OddsApiClient,
     OddsApiError,
@@ -113,6 +114,8 @@ def test_event_odds_for_named_bookmakers_asks_for_them_instead_of_the_region_and
     }
     assert {quote.book for quote in result.parsed.quotes} == {"williamhill_us"}
     assert result.cost == 8
+    # BestBook's five extra markets never reach the Odds API (crf04/statsplus#544).
+    assert CALL_COST == 8
 
 
 def test_the_dfs_beat_requests_only_the_us_dfs_region_and_no_alternate_market():

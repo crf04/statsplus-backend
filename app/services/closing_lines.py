@@ -39,7 +39,7 @@ from app.models.event_catalog import EventCatalogEntry
 from app.models.player_game_log import PlayerGameLog
 from app.models.sportsbook_odds import OddsApiPoll, SportsbookPropQuote
 from app.providers.odds_api import MARKET_CATEGORIES, ParsedEventOdds
-from app.services.sportsbook_quotes import SPORTSBOOK_BOOKS
+from app.services.sportsbook_quotes import BOOK_LINE_CATEGORIES, SPORTSBOOK_BOOKS
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,8 @@ MARKET_CATEGORY = MARKET_CATEGORIES[ODDS_MARKET]
 #: (crf04/statsplus#429), whose quotes become closing quotes in
 #: ``sportsbook_prop_quotes`` rather than rows of ``closing_lines``.
 ALL_MARKETS = "ALL"
-#: The categories each ledger key's purchase keeps.
+#: The categories each ledger key's purchase keeps: an Odds API purchase buys
+#: only its own eight markets.
 LEDGER_CATEGORIES: Mapping[str, tuple[str, ...]] = {
     MARKET_CATEGORY: (MARKET_CATEGORY,),
     ALL_MARKETS: tuple(MARKET_CATEGORIES.values()),
@@ -624,7 +625,7 @@ class ClosingLineReader:
 
         From ``LIVE_CLOSING_FIRST_SEASON`` on the lines are the live collector's
         closing quotes (``sportsbook_prop_quotes`` with ``is_closing``) in the
-        standard markets; before it they are the backfilled
+        ``book_lines`` categories; before it they are the backfilled
         ``closing_lines`` table (2025-26: points only).  The book is the first
         of ``BOOK_ORDER`` that posted the player in that market.  A game with no
         line is absent, and a storage fault is logged and reads as "no lines".
@@ -680,7 +681,7 @@ class ClosingLineReader:
                     table.c.canonical_player_id == player_id,
                     table.c.poll_id.in_(sorted(closes.values())),
                     table.c.is_closing.is_(True),
-                    table.c.market_category.in_(LEDGER_CATEGORIES[ALL_MARKETS]),
+                    table.c.market_category.in_(BOOK_LINE_CATEGORIES),
                     table.c.book.in_(BOOK_ORDER),
                 )
             ).all()

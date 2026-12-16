@@ -73,8 +73,15 @@ def test_a_book_with_no_two_sided_line_is_omitted_and_counted():
         ("fanatics", 22.5, 100, -135),
         ("fanduel", 22.5, -102, -128),
     ]
-    assert parsed.no_main_line_omitted == 1
-    assert len(parsed.quotes) == 15
+    # The recorded steals line (crf04/statsplus#544): DraftKings and FanDuel
+    # price it both ways; Fanatics and BetRivers post the over only.
+    assert quotes(parsed, "Ausar Thompson", "player_steals") == [
+        ("draftkings", 1.5, -171, 129),
+        ("fanduel", 1.5, -174, 130),
+    ]
+    assert {quote.category for quote in parsed.quotes if quote.market_key == "player_steals"} == {"STL"}
+    assert parsed.no_main_line_omitted == 3
+    assert len(parsed.quotes) == 17
 
 
 def test_a_group_with_two_two_sided_lines_is_omitted_and_counted():
@@ -170,16 +177,52 @@ def test_lines_outside_the_full_game_or_our_markets_are_ignored():
     body["lines"] = [
         line for line in body["lines"] if line["period"] != "full" or line["type"] == "player_steals"
     ]
+    # A yes/no market we never store (crf04/statsplus#544, out of scope).
+    for line in body["lines"]:
+        if line["type"] == "player_steals":
+            line["type"] = "player_double_double"
     # Both are priced both ways by FanDuel, so only the filters keep them out.
     assert {(line["period"], line["type"]) for line in body["lines"]} == {
         ("1q", "player_points"),
-        ("full", "player_steals"),
+        ("full", "player_double_double"),
     }
 
     parsed = parse_event_lines(body).parsed
 
     assert parsed.quotes == ()
     assert (parsed.bookmaker_count, parsed.no_main_line_omitted, parsed.multi_line_omitted) == (0, 0, 0)
+
+
+FIVE_MORE_MARKETS = {
+    "live": True,
+    "lines": [
+        # Each new market: an alternate one-sided line beside DraftKings' main line.
+        _line("player_field_goals", "Cade Cunningham", 8.5, ("dk", "yes", -120), ("dk", "no", -110)),
+        _line("player_field_goals", "Cade Cunningham", 10.5, ("dk", "yes", 170)),
+        _line("player_steals", "Cade Cunningham", 1.5, ("dk", "yes", 125), ("dk", "no", -160)),
+        _line("player_steals", "Cade Cunningham", 2.5, ("dk", "yes", 330)),
+        _line("player_blocks", "Cade Cunningham", 0.5, ("fd", "yes", 105), ("fd", "no", -135)),
+        _line("player_steals_blocks", "Cade Cunningham", 1.5, ("mgm", "yes", -140), ("mgm", "no", 110)),
+        _line("player_turnovers", "Cade Cunningham", 3.5, ("pin", "yes", -102), ("pin", "no", -118)),
+        _line("player_turnovers", "Cade Cunningham", 4.5, ("pin", "yes", 210)),
+    ],
+}
+
+
+def test_the_five_more_markets_parse_to_their_categories_and_main_lines():
+    parsed = parse_event_lines(FIVE_MORE_MARKETS).parsed
+
+    assert sorted(
+        (quote.market_key, quote.category, quote.book, quote.line, quote.over, quote.under)
+        for quote in parsed.quotes
+    ) == [
+        ("player_blocks", "BLK", "fanduel", 0.5, 105, -135),
+        ("player_field_goals", "FGM", "draftkings", 8.5, -120, -110),
+        ("player_steals", "STL", "draftkings", 1.5, 125, -160),
+        ("player_steals_blocks", "STKS", "betmgm", 1.5, -140, 110),
+        ("player_turnovers", "TOV", "pinnacle", 3.5, -102, -118),
+    ]
+    assert (parsed.no_main_line_omitted, parsed.multi_line_omitted) == (0, 0)
 
 
 def test_events_carry_our_tricodes_and_the_live_flag():
@@ -221,7 +264,8 @@ def test_the_key_travels_only_in_the_bearer_header():
         "books": "dk,fd,mgm,brs,fan,hr,pin,px",
         "types": "player_points,player_rebounds,player_assists,player_threes,"
         "player_points_rebounds_assists,player_points_rebounds,player_points_assists,"
-        "player_rebounds_assists",
+        "player_rebounds_assists,player_field_goals,player_steals,player_blocks,"
+        "player_steals_blocks,player_turnovers",
     }
     assert headers == {"Authorization": f"Bearer {SECRET}"}
 

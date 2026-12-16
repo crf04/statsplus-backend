@@ -289,6 +289,10 @@ def live_engine(engine):
             ("AST", "betrivers", 6.5),
             ("3PM", "fanatics", 1.5),
             ("PRA", "williamhill_us", 39.5),
+            # BestBook's markets beyond the Odds API's eight (crf04/statsplus#544).
+            ("STL", "prophetx", 2.5),
+            ("STL", "pinnacle", 1.5),
+            ("TOV", "hardrockbet", 3.5),
         ],
         is_closing=True,
     )
@@ -325,6 +329,8 @@ def test_a_2026_27_row_carries_each_markets_closing_quote_from_the_first_book(
                 "AST": {"value": 6.5, "book": "betrivers"},
                 "3PM": {"value": 1.5, "book": "fanatics"},
                 "PRA": {"value": 39.5, "book": "williamhill_us"},
+                "STL": {"value": 1.5, "book": "pinnacle"},
+                "TOV": {"value": 3.5, "book": "hardrockbet"},
             },
             {"value": 24.5, "book": "draftkings"},
         ),
