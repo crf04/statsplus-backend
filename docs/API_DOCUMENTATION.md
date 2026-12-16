@@ -6530,7 +6530,8 @@ document per US Eastern Slate Date; the backend validates it, stores it in
 `minutes_slates` (migration 090: `slate_date` primary key, the document as
 JSON text, and `updated_at`, the time the stored document last changed) and
 serves it unchanged. The document's fields and every validation rule are in
-the contract, `docs/contracts/minutes-slates.md` in crf04/statsplus.
+the contract, `docs/contracts/minutes-slates.md` in crf04/statsplus. Each team may carry an optional `out` list of
+players ruled out (crf04/statsplus#545); documents without it stay valid.
 
 `PUT /api/admin/minutes/slates/<date>` (admin) takes one document as the body,
 within the app's 1 MB request cap, and answers `200 {"date": "<date>",

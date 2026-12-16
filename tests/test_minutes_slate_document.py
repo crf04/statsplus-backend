@@ -212,6 +212,42 @@ REFUSALS = [
     pytest.param(_set("swings", 0, "gainers", 0, "to", None), "swings[0].gainers[0].to", id="gainer-number"),
     # score
     pytest.param(_set("score", "flag_hits", 35), "score.flag_hits", id="flag-hits-over-flags"),
+    # out (crf04/statsplus#545)
+    pytest.param(_set("teams", "CHI", "out", {}), "teams.CHI.out", id="out-not-list"),
+    pytest.param(
+        lambda d: _chi(d).__setitem__("out", [dict(_chi(d)["out"][0], name=f"P{i}") for i in range(26)]),
+        "teams.CHI.out",
+        id="out-too-many",
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(extra=1), "teams.CHI.out[0]", id="out-unknown-key"),
+    pytest.param(lambda d: _chi(d)["out"][0].pop("l5"), "teams.CHI.out[0].l5", id="out-missing-key"),
+    pytest.param(
+        lambda d: _chi(d)["out"][1].update(name="Zach Collins"), "teams.CHI.out[1].name", id="out-repeat-name"
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(name=""), "teams.CHI.out[0].name", id="out-empty-name"),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(reason="r" * 121), "teams.CHI.out[0].reason", id="out-long-reason"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(reason=None), "teams.CHI.out[0].reason", id="out-null-reason"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=-1), "teams.CHI.out[0].missed", id="out-missed-negative"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=1.0), "teams.CHI.out[0].missed", id="out-missed-float"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=True), "teams.CHI.out[0].missed", id="out-missed-bool"
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(l5=60.5), "teams.CHI.out[0].l5", id="out-l5-over-60"),
+    pytest.param(lambda d: _chi(d)["out"][0].update(l5="14"), "teams.CHI.out[0].l5", id="out-l5-not-number"),
+    pytest.param(
+        lambda d: _chi(d)["out"][1].update(l5=10.0), "teams.CHI.out[1].l5", id="out-l5-without-missed"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=7), "teams.CHI.out[0].l5", id="out-l5-after-six-missed"
+    ),
     pytest.param(_set("score", "players", -1), "score.players", id="players-negative"),
     pytest.param(_set("score", "players", 2.5), "score.players", id="players-not-integer"),
     pytest.param(_set("score", "players", 10**400), "score.players", id="players-huge"),
@@ -272,5 +308,18 @@ def test_limits_hold_at_their_edges():
     document["teams"]["CHI"]["happened"] = 1
     document["games"].append({"away": "LAL", "home": "BOS", "tip_at": None})
     document["score"]["flag_hits"] = document["score"]["flags"]
+    out = document["teams"]["CHI"]["out"]
+    out[0].update({"name": "x" * 80, "reason": "r" * 120, "missed": 6, "l5": 60})
+    out[1].update({"missed": 7, "l5": None})
+    out.extend({"name": f"P{i}", "reason": "", "missed": 0, "l5": 0} for i in range(23))
 
+    assert len(out) == 25
+    assert validate_minutes_slate(document) is document
+
+
+def test_a_team_without_out_and_an_empty_out_are_both_valid():
+    document = minutes_slate()
+    document["teams"]["CHI"]["out"] = []
+
+    assert "out" not in document["teams"]["TOR"]
     assert validate_minutes_slate(document) is document

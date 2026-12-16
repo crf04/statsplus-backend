@@ -19,7 +19,7 @@ def _player(name, minutes, **overrides):
 
 
 def minutes_slate(date="2026-12-10", *, finished=True, score=None):
-    """A finished two-game date whose CHI case splits on Norman Powell."""
+    """A finished two-game date whose CHI case splits on Norman Powell; CHI has two out, TOR no `out`."""
     return {
         "date": date,
         "updated_at": "2026-12-10T11:42:00-05:00",
@@ -44,6 +44,10 @@ def minutes_slate(date="2026-12-10", *, finished=True, score=None):
                         "if": {"Norman Powell": False},
                         "players": [_player("Buddy Hield", 26.0, changed=True)],
                     },
+                ],
+                "out": [
+                    {"name": "Zach Collins", "reason": "Right Ankle Sprain", "missed": 0, "l5": 14.2},
+                    {"name": "Lonzo Ball", "reason": "Left Knee Surgery", "missed": None, "l5": None},
                 ],
             },
             "TOR": {
