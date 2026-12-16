@@ -213,3 +213,20 @@ def test_box_score_corrections_suppress_only_the_affected_context():
     assert row["pbp_lost_ball_stl"] == 0
     assert row["pbp_dead_tov"] == 1
     assert row["pbp_live_tov"] == row["pbp_bad_pass_tov"] == row["pbp_lost_ball_tov"] == 0
+
+
+def test_inconsistent_causes_and_corrected_threes_keep_only_supported_splits():
+    game = _league_games()[0]
+    evidence = {
+        "LedgerProviderFG3M": 2,
+        "TwoPtShootingFoulsDrawn": 1,
+        "2pt And 1 Free Throw Trips": 1,
+        "LiveBallTurnovers": 1,
+    }
+    raw = tuple(replace(r, payload={**r.payload, **evidence}) for r in game.raw_rows)
+    row = next(r for r in player_game_log_rows(replace(game, raw_rows=raw)) if r["player_id"] == 1001)
+    assert row["pbp_live_tov"] == 1
+    assert row["pbp_shooting_fouls_drawn"] == 1
+    assert "pbp_bad_pass_tov" not in row
+    assert "pbp_lost_ball_tov" not in row
+    assert "pbp_and_one_trips" not in row
