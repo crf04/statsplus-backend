@@ -52,6 +52,25 @@ def _two_questionable(document):
     ]
 
 
+def _out_overlap(where):
+    """Name an out player who is questionable only, or read above 0 in one scenario only."""
+
+    def mutate(document):
+        chi = _chi(document)
+        first, last = chi["scenarios"][0]["players"], chi["scenarios"][1]["players"]
+        if where == "questionable":  # Powell is in no scenario's roster, only in `questionable`
+            chi["scenarios"][0]["players"] = [p for p in first if p["name"] != "Norman Powell"]
+            name = "Norman Powell"
+        else:
+            name = "Coby White"
+            (first if where == "first-scenario" else last).append(
+                {**first[0], "name": name, "min": 8.0, "lo": 2.0}
+            )
+        chi["out"][0]["name"] = name
+
+    return mutate
+
+
 REFUSALS = [
     # document
     pytest.param(lambda d: d.clear() or d.update(x=1), "body", id="unknown-top-key"),
@@ -251,14 +270,9 @@ REFUSALS = [
     pytest.param(
         lambda d: _chi(d)["out"][0].update(name="x" * 81), "teams.CHI.out[0].name", id="out-long-name"
     ),
-    pytest.param(
-        lambda d: _chi(d)["out"][0].update(name="Norman Powell"),
-        "teams.CHI.out[0].name",
-        id="out-questionable",
-    ),
-    pytest.param(
-        lambda d: _chi(d)["out"][0].update(name="Buddy Hield"), "teams.CHI.out[0].name", id="out-read-to-play"
-    ),
+    pytest.param(_out_overlap("questionable"), "teams.CHI.out[0].name", id="out-questionable"),
+    pytest.param(_out_overlap("first-scenario"), "teams.CHI.out[0].name", id="out-read-in-scenario-0"),
+    pytest.param(_out_overlap("last-scenario"), "teams.CHI.out[0].name", id="out-read-in-scenario-1"),
     pytest.param(
         lambda d: _chi(d)["out"][0].update(reason="G League - Two-Way"),
         "teams.CHI.out[0].reason",
