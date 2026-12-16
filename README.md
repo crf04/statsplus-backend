@@ -76,7 +76,7 @@ the most important variables:
 | `SENTRY_TRACES_SAMPLE_RATE` | No | Fraction of user requests traced, 0 to 1; default `0.05`. A value that is not a number in that range falls back to the default. Collector, health and internal routes are never traced |
 | `SENTRY_ENVIRONMENT` | No | Event environment; falls back to `RAILWAY_ENVIRONMENT_NAME`, then `FLASK_ENV`. The release is `RAILWAY_GIT_COMMIT_SHA` |
 | `OPENAI_API_KEY` | No | If absent, NL queries stay in NLP-only mode |
-| `LLM_MODEL` | No | `gpt-4o-mini` |
+| `LLM_MODEL` | No | `gpt-5.4-mini` |
 | `ENABLE_LLM_FALLBACK` | No | Enabled only when `OPENAI_API_KEY` is present |
 | `LLM_CONFIDENCE_THRESHOLD` | No | `0.9` |
 | `REDIS_URL` | No | If unavailable, caching falls back without blocking app startup |
