@@ -248,6 +248,26 @@ REFUSALS = [
     pytest.param(
         lambda d: _chi(d)["out"][0].update(missed=7), "teams.CHI.out[0].l5", id="out-l5-after-six-missed"
     ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(name="x" * 81), "teams.CHI.out[0].name", id="out-long-name"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(name="Norman Powell"),
+        "teams.CHI.out[0].name",
+        id="out-questionable",
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(name="Buddy Hield"), "teams.CHI.out[0].name", id="out-read-to-play"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(reason="G League - Two-Way"),
+        "teams.CHI.out[0].reason",
+        id="out-g-league",
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=1_000_001), "teams.CHI.out[0].missed", id="out-missed-huge"
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(l5=-0.5), "teams.CHI.out[0].l5", id="out-l5-negative"),
     pytest.param(_set("score", "players", -1), "score.players", id="players-negative"),
     pytest.param(_set("score", "players", 2.5), "score.players", id="players-not-integer"),
     pytest.param(_set("score", "players", 10**400), "score.players", id="players-huge"),
@@ -309,7 +329,7 @@ def test_limits_hold_at_their_edges():
     document["games"].append({"away": "LAL", "home": "BOS", "tip_at": None})
     document["score"]["flag_hits"] = document["score"]["flags"]
     out = document["teams"]["CHI"]["out"]
-    out[0].update({"name": "x" * 80, "reason": "r" * 120, "missed": 6, "l5": 60})
+    out[0].update({"name": "o" * 80, "reason": "r" * 120, "missed": 6, "l5": 60})
     out[1].update({"missed": 7, "l5": None})
     out.extend({"name": f"P{i}", "reason": "", "missed": 0, "l5": 0} for i in range(23))
 
@@ -322,4 +342,15 @@ def test_a_team_without_out_and_an_empty_out_are_both_valid():
     document["teams"]["CHI"]["out"] = []
 
     assert "out" not in document["teams"]["TOR"]
+    assert validate_minutes_slate(document) is document
+
+
+def test_a_player_read_at_zero_minutes_may_be_out():
+    document = minutes_slate()
+    chi = document["teams"]["CHI"]
+    chi["scenarios"][1]["players"].append(
+        {**chi["scenarios"][1]["players"][0], "name": "Dalen Terry", "min": 0, "lo": 0}
+    )
+    chi["out"][0]["name"] = "Dalen Terry"
+
     assert validate_minutes_slate(document) is document

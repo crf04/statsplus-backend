@@ -117,6 +117,7 @@ def _team(value: Any, path: str, finished: bool) -> list[str]:
     if len(scenarios) != 2 ** len(questionable):
         raise _refuse(f"{path}.scenarios", f"must have exactly {2 ** len(questionable)} entries")
     seen_cases = set()
+    playing: set[str] = set()
     for index, scenario in enumerate(scenarios):
         scenario_path = f"{path}.scenarios[{index}]"
         scenario = _object(scenario, scenario_path, _SCENARIO_KEYS)
@@ -130,6 +131,8 @@ def _team(value: Any, path: str, finished: bool) -> list[str]:
             _list(scenario["players"], f"{scenario_path}.players", MAX_PLAYERS)
         ):
             _player(player, f"{scenario_path}.players[{player_index}]")
+            if player["min"] > 0:
+                playing.add(player["name"])
 
     happened = team["happened"]
     if happened is not None:
@@ -138,12 +141,16 @@ def _team(value: Any, path: str, finished: bool) -> list[str]:
         if not _is_integer(happened) or not 0 <= happened < len(scenarios):
             raise _refuse(f"{path}.happened", "must be an index into scenarios or null")
     if "out" in team:
-        _out(team["out"], f"{path}.out")
+        _out(team["out"], f"{path}.out", set(questionable) | playing)
     return questionable
 
 
-def _out(value: Any, path: str) -> None:
-    """Players ruled out (crf04/statsplus#545): optional, absent on older documents."""
+def _out(value: Any, path: str, read: set[str]) -> None:
+    """Players ruled out (crf04/statsplus#545): optional, absent on older documents.
+
+    ``read`` holds the team's questionable players and everyone read above 0
+    minutes in any scenario; none of them is out.
+    """
     names: set[str] = set()
     for index, entry in enumerate(_list(value, path, MAX_OUT)):
         entry_path = f"{path}[{index}]"
@@ -151,8 +158,11 @@ def _out(value: Any, path: str) -> None:
         name = _name(entry["name"], f"{entry_path}.name")
         if name in names:
             raise _refuse(f"{entry_path}.name", "must not repeat a name")
+        if name in read:
+            raise _refuse(f"{entry_path}.name", "must not be questionable or read to play")
         names.add(name)
-        _text(entry["reason"], f"{entry_path}.reason", MAX_REASON)
+        if _text(entry["reason"], f"{entry_path}.reason", MAX_REASON).startswith("G League"):
+            raise _refuse(f"{entry_path}.reason", "must not be a G League assignment")
         missed = entry["missed"]
         if missed is not None:
             _count(missed, f"{entry_path}.missed")
