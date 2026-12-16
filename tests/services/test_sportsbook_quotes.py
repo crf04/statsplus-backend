@@ -365,7 +365,19 @@ def test_book_lines_serve_a_steals_line_and_the_categories_keep_contract_order(s
         ("pinnacle", 1.5, 130, -155, True, True),
     ]
     assert BOOK_LINE_CATEGORIES == (
-        "PTS", "REB", "AST", "3PM", "PRA", "PR", "PA", "RA", "FGM", "STL", "BLK", "STKS", "TOV",
+        "PTS",
+        "REB",
+        "AST",
+        "3PM",
+        "PRA",
+        "PR",
+        "PA",
+        "RA",
+        "FGM",
+        "STL",
+        "BLK",
+        "STKS",
+        "TOV",
     )
 
 
