@@ -102,7 +102,7 @@ OPENAI_API_KEY=...
 Common optional settings:
 
 ```bash
-LLM_MODEL=gpt-4o-mini
+LLM_MODEL=gpt-5.4-mini
 LLM_TEMPERATURE=0
 LLM_MAX_TOKENS=512
 LLM_TIMEOUT=8.0

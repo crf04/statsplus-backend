@@ -16,16 +16,26 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from openai import OpenAI
 from pydantic import BaseModel
 
-from app.config.settings import LLMSettings, RuntimeSettings, get_runtime_settings
+from app.config.settings import LLMSettings, RuntimeSettings, current_nba_season, get_runtime_settings
+from app.domain.slate_time import slate_date_for_instant
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROMPT_PATH = "prompts/system_prompt_optimized.txt"
+
+# Reasoning effort per GPT-5 family, first matching prefix wins. The dotted
+# releases (gpt-5.1, gpt-5.4-mini, gpt-5.5) reject "minimal" and accept "none";
+# the original gpt-5, gpt-5-mini and gpt-5-nano accept "minimal".
+REASONING_EFFORT_BY_MODEL_PREFIX = (
+    ("gpt-5.", "none"),
+    ("gpt-5", "minimal"),
+)
 
 # The opponent filters the game-log endpoint accepts (docs/API_DOCUMENTATION.md,
 # "Common opponent filters"). An enum keeps the model inside that vocabulary.
@@ -146,7 +156,13 @@ class LLMBudgetExhausted(LLMError):
 class LLMService:
     """Parse NBA queries into ``LLMParsedQuery`` with an OpenAI chat model."""
 
-    def __init__(self, settings: RuntimeSettings | None = None, client=None):
+    def __init__(
+        self,
+        settings: RuntimeSettings | None = None,
+        client=None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ):
+        self.clock = clock
         self.config = LLMConfig(settings=settings)
         if not self.config.validate():
             raise LLMError("Invalid LLM configuration")
@@ -200,22 +216,30 @@ class LLMService:
 
     def _completion_options(self) -> dict[str, int | float | str]:
         """Return model-compatible Chat Completions options."""
-        if self.config.model.lower().startswith("gpt-5"):
-            return {
-                "max_completion_tokens": self.config.max_tokens,
-                "reasoning_effort": "minimal",
-            }
+        model = self.config.model.lower()
+        for prefix, effort in REASONING_EFFORT_BY_MODEL_PREFIX:
+            if model.startswith(prefix):
+                return {
+                    "max_completion_tokens": self.config.max_tokens,
+                    "reasoning_effort": effort,
+                }
         return {
             "max_tokens": self.config.max_tokens,
             "temperature": self.config.temperature,
         }
 
     def _build_prompt(self, player_context: dict[str, Any]) -> str:
-        """Append the parser's resolved players so the model reuses them."""
-        if not player_context:
-            return self.system_prompt
-        return (
+        """Add today's date, the current season and the parser's resolved players."""
+        today = slate_date_for_instant(self.clock())
+        prompt = (
             f"{self.system_prompt}\n\n"
+            f"TODAY: {today.isoformat()}. The current NBA season is "
+            f'{current_nba_season(today)}; read "this season" as that season.'
+        )
+        if not player_context:
+            return prompt
+        return (
+            f"{prompt}\n\n"
             "RESOLVED PLAYERS (matched against our roster; reuse these exact "
             "names when the query refers to the same people):\n"
             f"{self._format_player_context(player_context)}"

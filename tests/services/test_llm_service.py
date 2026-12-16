@@ -1,5 +1,6 @@
 """Deterministic tests for the structured-output LLM service."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -56,8 +57,12 @@ def message(parsed=None, refusal=None):
     return SimpleNamespace(parsed=parsed, refusal=refusal)
 
 
-def make_service(*outcomes, model="gpt-4o-mini", max_retries=1) -> LLMService:
+FIXED_NOW = datetime(2026, 12, 16, 15, 0, tzinfo=UTC)
+
+
+def make_service(*outcomes, model="gpt-4.1-mini", max_retries=1, now=FIXED_NOW) -> LLMService:
     service = LLMService.__new__(LLMService)
+    service.clock = lambda: now
     service.config = SimpleNamespace(
         model=model,
         temperature=0,
@@ -128,25 +133,81 @@ def test_resolved_players_are_added_to_the_system_prompt():
     assert "Players off court: Klay Thompson" in system
 
 
-def test_no_player_context_leaves_the_prompt_unchanged():
+def test_no_player_context_adds_only_the_date_and_season():
     service = make_service(message(parsed=parsed_query()))
 
     service.parse_query("top 5 defenses", {})
     system = service.client.chat.completions.calls[0]["messages"][0]["content"]
 
-    assert system == "Parse NBA queries."
+    assert system == (
+        "Parse NBA queries.\n\n"
+        'TODAY: 2026-12-16. The current NBA season is 2026-27; read "this season" as that season.'
+    )
 
 
-def test_gpt5_models_use_the_completion_token_parameter():
-    service = make_service(message(parsed=parsed_query()), model="gpt-5-nano")
+@pytest.mark.parametrize(
+    ("now", "today", "season"),
+    [
+        (datetime(2026, 12, 16, 15, 0, tzinfo=UTC), "2026-12-16", "2026-27"),
+        # 02:00 UTC on Oct 1 is still Sep 30 in New York: the old season.
+        (datetime(2026, 10, 1, 2, 0, tzinfo=UTC), "2026-09-30", "2025-26"),
+        (datetime(2027, 3, 1, 12, 0, tzinfo=UTC), "2027-03-01", "2026-27"),
+    ],
+)
+def test_the_system_prompt_names_today_and_the_current_season(now, today, season):
+    service = make_service(message(parsed=parsed_query()), now=now)
+
+    service.parse_query("Jokic this season")
+    system = service.client.chat.completions.calls[0]["messages"][0]["content"]
+
+    assert f"TODAY: {today}." in system
+    assert f"The current NBA season is {season};" in system
+
+
+@pytest.mark.parametrize(
+    ("model", "effort"),
+    [
+        ("gpt-5.4-mini", "none"),
+        ("gpt-5.4-nano", "none"),
+        ("gpt-5.5", "none"),
+        ("gpt-5.1", "none"),
+        ("gpt-5-nano", "minimal"),
+        ("gpt-5-mini", "minimal"),
+        ("gpt-5", "minimal"),
+    ],
+)
+def test_gpt5_models_send_the_reasoning_effort_their_family_accepts(model, effort):
+    service = make_service(message(parsed=parsed_query()), model=model)
 
     service.parse_query("Giannis against stingy perimeter defenses")
     request = service.client.chat.completions.calls[0]
 
+    assert request["model"] == model
     assert request["max_completion_tokens"] == 512
-    assert request["reasoning_effort"] == "minimal"
+    assert request["reasoning_effort"] == effort
     assert "max_tokens" not in request
     assert "temperature" not in request
+
+
+@pytest.mark.parametrize("model", ["gpt-4.1-mini", "gpt-4o-mini"])
+def test_non_reasoning_models_send_max_tokens_and_temperature(model):
+    service = make_service(message(parsed=parsed_query()), model=model)
+
+    service.parse_query("Giannis against stingy perimeter defenses")
+    request = service.client.chat.completions.calls[0]
+
+    assert request["max_tokens"] == 512
+    assert request["temperature"] == 0
+    assert "max_completion_tokens" not in request
+    assert "reasoning_effort" not in request
+
+
+def test_the_default_model_is_gpt_5_4_mini(monkeypatch):
+    from app.config.settings import load_settings
+
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+
+    assert load_settings().llm.model == "gpt-5.4-mini"
 
 
 def test_a_refusal_is_an_error():

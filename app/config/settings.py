@@ -451,7 +451,7 @@ class LLMSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     api_key: str | None = None
-    model: str = "gpt-4o-mini"
+    model: str = "gpt-5.4-mini"
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     max_tokens: int = Field(default=512, ge=1)
     timeout_seconds: float = Field(default=8.0, gt=0)
@@ -909,7 +909,7 @@ def _build_settings(
     llm = _validated_model(
         LLMSettings,
         api_key=api_key,
-        model=reader.text("LLM_MODEL", "gpt-4o-mini") or "gpt-4o-mini",
+        model=reader.text("LLM_MODEL", "gpt-5.4-mini") or "gpt-5.4-mini",
         temperature=reader.decimal("LLM_TEMPERATURE", 0.0),
         max_tokens=reader.integer("LLM_MAX_TOKENS", 512),
         timeout_seconds=reader.decimal("LLM_TIMEOUT", 8.0),
