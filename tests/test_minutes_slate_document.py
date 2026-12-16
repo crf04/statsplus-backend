@@ -52,6 +52,25 @@ def _two_questionable(document):
     ]
 
 
+def _out_overlap(where):
+    """Name an out player who is questionable only, or read above 0 in one scenario only."""
+
+    def mutate(document):
+        chi = _chi(document)
+        first, last = chi["scenarios"][0]["players"], chi["scenarios"][1]["players"]
+        if where == "questionable":  # Powell is in no scenario's roster, only in `questionable`
+            chi["scenarios"][0]["players"] = [p for p in first if p["name"] != "Norman Powell"]
+            name = "Norman Powell"
+        else:
+            name = "Coby White"
+            (first if where == "first-scenario" else last).append(
+                {**first[0], "name": name, "min": 8.0, "lo": 2.0}
+            )
+        chi["out"][0]["name"] = name
+
+    return mutate
+
+
 REFUSALS = [
     # document
     pytest.param(lambda d: d.clear() or d.update(x=1), "body", id="unknown-top-key"),
@@ -212,6 +231,57 @@ REFUSALS = [
     pytest.param(_set("swings", 0, "gainers", 0, "to", None), "swings[0].gainers[0].to", id="gainer-number"),
     # score
     pytest.param(_set("score", "flag_hits", 35), "score.flag_hits", id="flag-hits-over-flags"),
+    # out (crf04/statsplus#545)
+    pytest.param(_set("teams", "CHI", "out", {}), "teams.CHI.out", id="out-not-list"),
+    pytest.param(
+        lambda d: _chi(d).__setitem__("out", [dict(_chi(d)["out"][0], name=f"P{i}") for i in range(26)]),
+        "teams.CHI.out",
+        id="out-too-many",
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(extra=1), "teams.CHI.out[0]", id="out-unknown-key"),
+    pytest.param(lambda d: _chi(d)["out"][0].pop("l5"), "teams.CHI.out[0].l5", id="out-missing-key"),
+    pytest.param(
+        lambda d: _chi(d)["out"][1].update(name="Zach Collins"), "teams.CHI.out[1].name", id="out-repeat-name"
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(name=""), "teams.CHI.out[0].name", id="out-empty-name"),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(reason="r" * 121), "teams.CHI.out[0].reason", id="out-long-reason"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(reason=None), "teams.CHI.out[0].reason", id="out-null-reason"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=-1), "teams.CHI.out[0].missed", id="out-missed-negative"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=1.0), "teams.CHI.out[0].missed", id="out-missed-float"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=True), "teams.CHI.out[0].missed", id="out-missed-bool"
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(l5=60.5), "teams.CHI.out[0].l5", id="out-l5-over-60"),
+    pytest.param(lambda d: _chi(d)["out"][0].update(l5="14"), "teams.CHI.out[0].l5", id="out-l5-not-number"),
+    pytest.param(
+        lambda d: _chi(d)["out"][1].update(l5=10.0), "teams.CHI.out[1].l5", id="out-l5-without-missed"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=7), "teams.CHI.out[0].l5", id="out-l5-after-six-missed"
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(name="x" * 81), "teams.CHI.out[0].name", id="out-long-name"
+    ),
+    pytest.param(_out_overlap("questionable"), "teams.CHI.out[0].name", id="out-questionable"),
+    pytest.param(_out_overlap("first-scenario"), "teams.CHI.out[0].name", id="out-read-in-scenario-0"),
+    pytest.param(_out_overlap("last-scenario"), "teams.CHI.out[0].name", id="out-read-in-scenario-1"),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(reason="G League - Two-Way"),
+        "teams.CHI.out[0].reason",
+        id="out-g-league",
+    ),
+    pytest.param(
+        lambda d: _chi(d)["out"][0].update(missed=1_000_001), "teams.CHI.out[0].missed", id="out-missed-huge"
+    ),
+    pytest.param(lambda d: _chi(d)["out"][0].update(l5=-0.5), "teams.CHI.out[0].l5", id="out-l5-negative"),
     pytest.param(_set("score", "players", -1), "score.players", id="players-negative"),
     pytest.param(_set("score", "players", 2.5), "score.players", id="players-not-integer"),
     pytest.param(_set("score", "players", 10**400), "score.players", id="players-huge"),
@@ -272,5 +342,29 @@ def test_limits_hold_at_their_edges():
     document["teams"]["CHI"]["happened"] = 1
     document["games"].append({"away": "LAL", "home": "BOS", "tip_at": None})
     document["score"]["flag_hits"] = document["score"]["flags"]
+    out = document["teams"]["CHI"]["out"]
+    out[0].update({"name": "o" * 80, "reason": "r" * 120, "missed": 6, "l5": 60})
+    out[1].update({"missed": 7, "l5": None})
+    out.extend({"name": f"P{i}", "reason": "", "missed": 0, "l5": 0} for i in range(23))
+
+    assert len(out) == 25
+    assert validate_minutes_slate(document) is document
+
+
+def test_a_team_without_out_and_an_empty_out_are_both_valid():
+    document = minutes_slate()
+    document["teams"]["CHI"]["out"] = []
+
+    assert "out" not in document["teams"]["TOR"]
+    assert validate_minutes_slate(document) is document
+
+
+def test_a_player_read_at_zero_minutes_may_be_out():
+    document = minutes_slate()
+    chi = document["teams"]["CHI"]
+    chi["scenarios"][1]["players"].append(
+        {**chi["scenarios"][1]["players"][0], "name": "Dalen Terry", "min": 0, "lo": 0}
+    )
+    chi["out"][0]["name"] = "Dalen Terry"
 
     assert validate_minutes_slate(document) is document
