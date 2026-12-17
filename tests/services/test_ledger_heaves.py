@@ -17,6 +17,7 @@ from tests.services.test_ledger_backfill import _Recorder
 
 GAME_ID = "0022600099"
 CHI, MIL = 1610612741, 1610612749
+MIA, NYK = 1610612748, 1610612752
 GIDDEY, JAKUCIONIS = 1630581, 1642857
 DONCIC, MAXEY = 1629029, 1630178
 CUTOFF = datetime(2026, 10, 24, 12, tzinfo=UTC)
@@ -105,7 +106,14 @@ def _event(season, payload):
 
 
 def _refresh(
-    tmp_path, *, game_id=GAME_ID, season="2026-27", play_by_play=None, pbp_stats=None, box_score=None
+    tmp_path,
+    *,
+    game_id=GAME_ID,
+    season="2026-27",
+    play_by_play=None,
+    pbp_stats=None,
+    box_score=None,
+    cutoff=CUTOFF,
 ):
     tmp_path.mkdir(exist_ok=True)
     engine = create_engine(f"sqlite:///{tmp_path / 'heaves.sqlite3'}")
@@ -115,13 +123,13 @@ def _refresh(
             CollectionManifest.__table__.insert().values(
                 manifest_id="ledger-manifest",
                 season=season,
-                cutoff=CUTOFF,
-                collect_before=CUTOFF + timedelta(days=45),
+                cutoff=cutoff,
+                collect_before=cutoff + timedelta(days=45),
                 accepted_versions="[1]",
                 scopes='["canonical_game_ledger"]',
                 checksum="ledger-manifest",
                 status="active",
-                created_at=CUTOFF,
+                created_at=cutoff,
             )
         )
     payload = pbp_stats or _pbp_stats(game_id)
@@ -139,15 +147,15 @@ def _refresh(
         observation_recorder=_Recorder(),
         repository=repository,
         max_concurrency=1,
-        clock=lambda: CUTOFF,
+        clock=lambda: cutoff,
     )
     result = service.refresh(
         season,
-        cutoff=CUTOFF,
+        cutoff=cutoff,
         governed_events=(_event(season, {**_pbp_stats(game_id), "stats_game_id": game_id}),),
         manifest_id="ledger-manifest",
         manifest_scope="canonical_game_ledger",
-        collect_before=CUTOFF + timedelta(days=45),
+        collect_before=cutoff + timedelta(days=45),
         schema_version=1,
         accepted_versions=frozenset({1}),
     )
@@ -276,3 +284,15 @@ def test_2025_26_attempts_keep_the_pbp_stats_definition(tmp_path):
     players = {fact.player_id: _shooting(fact) for fact in game.player_facts}
     assert players[GIDDEY] == (3, 10, 0, 3, 6)
     assert players[JAKUCIONIS] == (2, 5, 1, 3, 7)
+
+
+def test_2026_27_heaves_are_excluded_when_pbp_stats_differs_from_nba_elsewhere(tmp_path):
+    # Real 0022600345 (NYK @ MIA): Bridges' heave puts NYK one 3PA over NBA.com,
+    # and PBP Stats also has MIA, a side without heaves, one FGA under it.
+    result, game = _refresh(tmp_path, game_id="0022600345", cutoff=datetime(2026, 12, 14, 12, tzinfo=UTC))
+
+    assert result.complete
+    assert all(fact.def_two_pt_rebounds is not None for fact in game.player_facts)
+    teams = {fact.team_id: fact for fact in game.team_facts}
+    assert (teams[NYK].field_goals_attempted, teams[NYK].three_pointers_attempted) == (97, 48)
+    assert (teams[MIA].field_goals_attempted, teams[MIA].three_pointers_attempted) == (83, 47)
