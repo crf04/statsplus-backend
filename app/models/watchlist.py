@@ -28,7 +28,7 @@ class ChangesCheck(Base):
     injury_source_id = Column(Integer, nullable=True)
     #: JSON list of the pulled line cells that call saw, so a pull is reported once.
     pulled_lines = Column(Text, nullable=False)
-    #: The newest ``sportsbook_prop_quotes`` row that call read; the next call's lines start there.
+    #: The newest sportsbook quote row (``quote_id``) that call read; the next call's lines start there.
     quote_id = Column(Integer, nullable=True)
 
 
