@@ -10,8 +10,8 @@ Injury changes compare the report in force at ``since`` (the baseline) with
 the newest stored report.  Line changes compare each book cell's value at
 ``since`` with its value now; only a change of the line number counts.  A pull
 writes no row, so a pulled line's pull time is unknown: the user's check row
-records the pulled lines each call saw, and the next call from that check
-leaves them out, and counts a pulled line it saw as having no value then.
+records the pulled lines each call saw and when, and the next call from that
+check leaves them out, and counts a row stored after a pull it saw as a re-post.
 """
 
 from __future__ import annotations
@@ -143,7 +143,6 @@ class _Report:
 class _Sighting:
     at: datetime
     value: Value
-    closing: bool = False
 
 
 def _athlete_json(athlete: CanonicalAthlete) -> dict[str, Any]:
@@ -361,6 +360,7 @@ class WatchlistService:
                 {game for _team, game in watched_games.values()},
                 set(watched_games),
                 since,
+                now,
                 skip=remembered if from_check else {},
             )
 
@@ -409,7 +409,8 @@ class WatchlistService:
             newest_source
             if newest_source is not None
             else (check.injury_source_id if check is not None else None) or _NO_REPORT,
-            remembered | pulled_now,
+            # The earliest check to see a pull keeps its time.
+            pulled_now | remembered,
         )
         return {
             "date": slate_date.isoformat(),
@@ -553,12 +554,12 @@ def _status_changes(
 
 
 def _remembered_pulls(check: Any, now: datetime) -> dict[str, str]:
-    """The pulled lines the previous check saw, keyed by cell and last value time, still in memory."""
+    """When a check first saw each pulled line, keyed by cell and last value time, still in memory."""
 
     if check is None:
         return {}
     cutoff = _iso_z(now - _PULLED_MEMORY)
-    return {key: seen for key, seen in json.loads(check.pulled_lines) if seen >= cutoff}
+    return {key: pulled_at for key, pulled_at in json.loads(check.pulled_lines) if pulled_at >= cutoff}
 
 
 def _cell_key(cell: Cell, seen_at: str) -> str:
@@ -566,17 +567,20 @@ def _cell_key(cell: Cell, seen_at: str) -> str:
     return f"{book}|{game_id}|{player_id}|{market}|{seen_at}"
 
 
-def _runs(sightings: Sequence[_Sighting]) -> list[_Sighting]:
+def _runs(sightings: Sequence[_Sighting], pulls: Sequence[datetime]) -> list[_Sighting]:
     """Each value with the time it was first stored.
 
-    An equal neighbour merges only as a closing row; otherwise it is a re-post
-    after a pull, a new run.
+    Equal neighbours merge unless a check saw the line pulled between them: the
+    later row is then a re-post, a new run.
     """
 
     runs: list[_Sighting] = []
+    previous: datetime | None = None
     for sighting in sightings:
-        if not runs or runs[-1].value != sighting.value or not sighting.closing:
+        reposted = previous is not None and any(previous <= pull < sighting.at for pull in pulls)
+        if not runs or runs[-1].value != sighting.value or reposted:
             runs.append(sighting)
+        previous = sighting.at
     return runs
 
 
@@ -590,10 +594,14 @@ def _line_changes(
     game_ids: set[str],
     player_ids: set[int],
     since: datetime,
+    now: datetime,
     *,
     skip: Mapping[str, str],
 ) -> tuple[dict[int, list[dict[str, Any]]], dict[str, str]]:
-    """Each watched player's posted, moved and pulled sportsbook lines since ``since``, and every pulled cell seen."""
+    """Each watched player's posted, moved and pulled sportsbook lines since ``since``, and every pulled cell seen.
+
+    ``skip`` maps each pulled cell the previous check saw to when a check first saw it pulled.
+    """
 
     if not game_ids or not player_ids:
         return {}, {}
@@ -610,7 +618,6 @@ def _line_changes(
             quote.c.over_price,
             quote.c.under_price,
             quote.c.observed_at,
-            quote.c.is_closing,
         )
         .where(
             quote.c.canonical_game_id.in_(sorted(game_ids)),
@@ -643,17 +650,14 @@ def _line_changes(
             str(row.book),
         )
         cells.setdefault(cell, []).append(
-            _Sighting(
-                assume_utc(row.observed_at),
-                (float(row.line), row.over_price, row.under_price),
-                bool(row.is_closing),
-            )
+            _Sighting(assume_utc(row.observed_at), (float(row.line), row.over_price, row.under_price))
         )
     items: dict[int, list[dict[str, Any]]] = {}
     pulled_seen: dict[str, str] = {}
     kinds = {"posted": 0, "moved": 1, "pulled": 2}
     for cell, sightings in cells.items():
-        runs = _runs(sightings)
+        prefix = _cell_key(cell, "")
+        runs = _runs(sightings, [parse_utc_iso(at) for key, at in skip.items() if key.startswith(prefix)])
         at_since = next((run for run in reversed(runs) if run.at <= since), None)
         if at_since is not None and _cell_key(cell, _iso_z(at_since.at)) in skip:
             # A check already saw that value pulled, and nothing was stored until ``since``.
@@ -670,7 +674,7 @@ def _line_changes(
         else:
             seen_at = _iso_z(last.at)
             key = _cell_key(cell, seen_at)
-            pulled_seen[key] = seen_at
+            pulled_seen[key] = skip.get(key, _iso_z(now))
             if key in skip:
                 continue
             kind, old, new = "pulled", _value(last), None

@@ -185,7 +185,7 @@ def _quote(player_id, category, book, line, over, under):
     return ResolvedQuote(player_id, category, book, line, over, under, None)
 
 
-def _poll(engine, completed_at, *quotes):
+def _poll(engine, completed_at, *quotes, is_closing=False):
     SportsbookQuoteStore(engine).record_poll(
         odds_event_id="evt",
         game_id=BOS_NYK,
@@ -193,7 +193,7 @@ def _poll(engine, completed_at, *quotes):
         completed_at=completed_at,
         cost=None,
         remaining=None,
-        is_closing=False,
+        is_closing=is_closing,
         quotes=list(quotes),
     )
 
@@ -786,6 +786,28 @@ def test_a_line_reposted_after_a_pull_the_check_saw_is_posted_and_its_next_pull_
     assert first["players"][0]["lines"] == [{**pts, "old": first_value, "new": None}]
     assert reposted["players"][0]["lines"] == [{**pts, "kind": "posted", "old": None, "new": reposted_value}]
     assert pulled_again["players"][0]["lines"] == [{**pts, "old": reposted_value, "new": None}]
+
+
+def test_a_line_reposted_by_a_closing_poll_after_a_pull_the_check_saw_is_posted(
+    client, headers, clock, engine
+):
+    _watch(client, headers, TATUM)
+    _poll(engine, NOW - timedelta(hours=2), PTS_OPEN)
+    _poll(engine, NOW - timedelta(hours=1))
+    _changes(client, headers)
+    _poll(engine, NOW + timedelta(minutes=1), PTS_OPEN, is_closing=True)
+    clock.now = NOW + timedelta(minutes=2)
+
+    assert _changes(client, headers).get_json()["players"][0]["lines"] == [
+        {
+            "kind": "posted",
+            "game_id": BOS_NYK,
+            "market": "PTS",
+            "book": "draftkings",
+            "old": None,
+            "new": {"line": 27.5, "over": -115, "under": -105, "seen_at": "2026-12-17T21:41:00Z"},
+        }
+    ]
 
 
 # --- changes: since and errors ----------------------------------------------------------
