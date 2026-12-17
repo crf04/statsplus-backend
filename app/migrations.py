@@ -2765,15 +2765,16 @@ def _create_minutes_slate_table(connection: Connection) -> None:
 
 
 def _create_watchlist_tables(connection: Connection) -> None:
-    """Create the per-user watchlist and last-changes-check tables (crf04/statsplus#558).
+    """Create the per-user watchlist, last-changes-check and changes-window tables (crf04/statsplus#558).
 
     Repeatable: ``checkfirst`` skips an existing table and never touches its
     rows.  Nothing is backfilled: users add players and make their first check.
     """
-    from app.models.watchlist import ChangesCheck, WatchedPlayer
+    from app.models.watchlist import ChangesCheck, ChangesWindow, WatchedPlayer
 
     WatchedPlayer.__table__.create(connection, checkfirst=True)
     ChangesCheck.__table__.create(connection, checkfirst=True)
+    ChangesWindow.__table__.create(connection, checkfirst=True)
 
 
 #: The CHECK constraints that enumerate the player Diet bases.

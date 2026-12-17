@@ -12,13 +12,18 @@ the newest stored report.  Line changes compare each book cell's value at
 writes no row, so a pulled line's pull time is unknown: the user's check row
 records the pulled lines each call saw and when, and the next call from that
 check leaves them out, and counts a row stored after a pull it saw as a re-post.
+
+Each answer stores its window (where it started and what it read up to) under
+its ``check`` token; a call with ``from_check`` replays that window exactly and
+records nothing, so a client can read the rest of an answer it cut.
 """
 
 from __future__ import annotations
 
 import json
+import secrets
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -33,7 +38,7 @@ from app.domain.utc import assume_utc, parse_utc_iso
 from app.errors import InvalidInputError, ProviderUnavailableError
 from app.models.sportsbook_odds import SportsbookPropLatest, SportsbookPropQuote
 from app.models.user import User
-from app.models.watchlist import ChangesCheck, WatchedPlayer
+from app.models.watchlist import ChangesCheck, ChangesWindow, WatchedPlayer
 from app.services.athlete_resolver import CanonicalAthlete, catalog_athlete_matches
 from app.services.injury_listing import report_status, slate_events
 from app.services.matchup_injuries import INJURY_SOURCE, AthleteNameIndex
@@ -51,6 +56,8 @@ _REPORT_SEEN_SLACK = timedelta(hours=24)
 _NO_REPORT = 0
 #: How long a pulled line stays in the check row once seen.
 _PULLED_MEMORY = timedelta(hours=72)
+#: How long an answer's ``check`` re-reads its window.
+WINDOW_KEPT = timedelta(hours=48)
 
 #: A posted value: the line, then its Over and Under American prices.
 Value = tuple[float, int | None, int | None]
@@ -87,13 +94,18 @@ def _parse_since(value: Any) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def _bad(parameter: str) -> Any:
+def _bad(*parameters: str) -> Any:
     messages = {
-        "date": "The changes date must be YYYY-MM-DD.",
-        "since": "The changes since must be an ISO 8601 timestamp with Z or an offset, not in the future.",
-        "players": "players must be a list of 1 to 100 player ids or names.",
+        ("date",): "The changes date must be YYYY-MM-DD.",
+        ("since",): "The changes since must be an ISO 8601 timestamp with Z or an offset, not in the future.",
+        ("players",): "players must be a list of 1 to 100 player ids or names.",
+        (
+            "from_check",
+        ): "from_check must be the check of one of your changes answers from the last 48 hours.",
+        ("since", "from_check"): "A changes call takes since or from_check, not both.",
+        ("date", "from_check"): "from_check re-reads its own date; leave date out or pass that date.",
     }
-    raise InvalidInputError(messages[parameter], public_details={"parameters": [parameter]})
+    raise InvalidInputError(messages[parameters], public_details={"parameters": list(parameters)})
 
 
 def player_references(body: Any) -> list[int | str]:
@@ -143,6 +155,59 @@ class _Report:
 class _Sighting:
     at: datetime
     value: Value
+
+
+@dataclass(frozen=True, slots=True)
+class _Window:
+    """What one changes answer compared: where it started and what it read up to.
+
+    ``baseline`` is the injury source the comparison starts from (``_NO_REPORT``
+    for none; ``None`` before it is resolved, picked by header time), ``newest``
+    the newest source it reads (``None``: all stored), ``seen_pulls`` the pulled
+    cells counted as seen at the start, and ``pulled`` the cells pulled at
+    ``checked_at`` (``None``: read what the books post now).
+    """
+
+    date: date
+    since: datetime
+    since_from: str
+    checked_at: datetime
+    watched: tuple[int, ...]
+    baseline: int | None
+    newest: int | None
+    seen_pulls: Mapping[str, str]
+    pulled: frozenset[str] | None
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "date": self.date.isoformat(),
+                "since": self.since.isoformat(),
+                "since_from": self.since_from,
+                "checked_at": self.checked_at.isoformat(),
+                "watched": list(self.watched),
+                "baseline": self.baseline,
+                "newest": self.newest,
+                "seen_pulls": sorted(self.seen_pulls.items()),
+                "pulled": sorted(self.pulled or ()),
+            },
+            separators=(",", ":"),
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> _Window:
+        raw = json.loads(text)
+        return cls(
+            date=date.fromisoformat(raw["date"]),
+            since=datetime.fromisoformat(raw["since"]),
+            since_from=raw["since_from"],
+            checked_at=datetime.fromisoformat(raw["checked_at"]),
+            watched=tuple(raw["watched"]),
+            baseline=raw["baseline"],
+            newest=raw["newest"],
+            seen_pulls=dict(map(tuple, raw["seen_pulls"])),
+            pulled=frozenset(raw["pulled"]),
+        )
 
 
 def _athlete_json(athlete: CanonicalAthlete) -> dict[str, Any]:
@@ -304,14 +369,17 @@ class WatchlistService:
             )
         now = assume_utc(self._clock())
         slate_date = _parse_date(body.get("date"), now)
+        token = body.get("from_check")
+        if token is not None:
+            window = self._stored_window(firebase_uid, token, body, slate_date, now)
+            answer, _pulled = self._answer(window)
+            return {**answer, "check": token, "recorded": False}
         requested = _parse_since(body.get("since"))
         if requested is not None and requested > now:
             _bad("since")
-        if self._event_catalog is None:
-            raise ProviderUnavailableError("The NBA schedule is not available. Please try again later.")
 
         with self._engine.connect() as connection:
-            watched = self._watched(connection, firebase_uid)
+            watched = tuple(row.player_id for row in self._watched(connection, firebase_uid))
             check = connection.execute(
                 select(ChangesCheck.__table__).where(ChangesCheck.__table__.c.firebase_uid == firebase_uid)
             ).one_or_none()
@@ -324,70 +392,118 @@ class WatchlistService:
         clamped = since < now - MAX_LOOKBACK
         since = max(since, now - MAX_LOOKBACK)
         from_check = since_from == "last_check"
+        remembered = _remembered_pulls(check, now)
+        answer, window = self._answer(
+            _Window(
+                date=slate_date,
+                since=since,
+                since_from=since_from,
+                checked_at=now,
+                watched=watched,
+                baseline=check.injury_source_id if from_check and not clamped and check is not None else None,
+                newest=None,
+                seen_pulls=remembered if from_check else {},
+                pulled=None,
+            )
+        )
+        token = secrets.token_urlsafe(12)
+        self._record_check(
+            firebase_uid,
+            now,
+            window.newest or (check.injury_source_id if check is not None else None) or _NO_REPORT,
+            # The earliest check to see a pull keeps its time.
+            {key: remembered.get(key, _iso_z(now)) for key in window.pulled} | remembered,
+            token,
+            window,
+        )
+        return {**answer, "check": token, "recorded": True}
 
-        season = self._season(slate_date)
-        events = slate_events(self._event_catalog, self._settings, slate_date, season)
-        catalog = self._catalog(slate_date)
+    def _stored_window(
+        self, firebase_uid: str, token: Any, body: Mapping[str, Any], slate_date: date, now: datetime
+    ) -> _Window:
+        """The caller's own window under ``token``, kept ``WINDOW_KEPT``."""
+
+        if body.get("since") is not None:
+            _bad("since", "from_check")
+        table = ChangesWindow.__table__
+        row = None
+        if isinstance(token, str):
+            with self._engine.connect() as connection:
+                row = connection.execute(
+                    select(table.c.created_at, table.c.window).where(
+                        table.c.token == token, table.c.firebase_uid == firebase_uid
+                    )
+                ).one_or_none()
+        if row is None or assume_utc(row.created_at) < now - WINDOW_KEPT:
+            _bad("from_check")
+        window = _Window.from_json(row.window)
+        if body.get("date") is not None and slate_date != window.date:
+            _bad("date", "from_check")
+        return window
+
+    def _answer(self, window: _Window) -> tuple[dict[str, Any], _Window]:
+        """What changed in ``window``, and the window with its injury reports and pulled lines resolved."""
+
+        if self._event_catalog is None:
+            raise ProviderUnavailableError("The NBA schedule is not available. Please try again later.")
+        season = self._season(window.date)
+        events = slate_events(self._event_catalog, self._settings, window.date, season)
+        catalog = self._catalog(window.date)
         athletes = {athlete.player_id: athlete for athlete in map(CanonicalAthlete.from_row, catalog)}
 
         sources = (
             []
             if self._injury_sources is None
-            else self._injury_sources.sources_seen_since(INJURY_SOURCE, since - _REPORT_SEEN_SLACK)
+            else self._injury_sources.sources_seen_since(INJURY_SOURCE, window.since - _REPORT_SEEN_SLACK)
         )
+        if window.newest is not None:
+            sources = [(source_id, entries) for source_id, entries in sources if source_id <= window.newest]
         names = AthleteNameIndex(catalog)
         reports = [_report(source_id, entries, events, names, athletes) for source_id, entries in sources]
-        stored_baseline = check.injury_source_id if from_check and not clamped and check is not None else None
-        injuries = _status_changes(reports, since, stored_baseline)
+        injuries, baseline = _status_changes(reports, window.since, window.baseline)
 
         game_of_team = {
             team: str(event["nba_game_id"]) for event in events for team in _event_tricodes(event)
         }
         watched_games = {
-            row.player_id: (team, game_of_team[team])
-            for row in watched
+            player_id: (team, game_of_team[team])
+            for player_id in window.watched
             for team in (
-                canonical_nba_team_abbreviation(
-                    getattr(athletes.get(row.player_id), "team_abbreviation", None)
-                ),
+                canonical_nba_team_abbreviation(getattr(athletes.get(player_id), "team_abbreviation", None)),
             )
             if team in game_of_team
         }
-        remembered = _remembered_pulls(check, now)
         with self._engine.connect() as connection:
-            line_items, pulled_now = _line_changes(
+            line_items, pulled = _line_changes(
                 connection,
                 {game for _team, game in watched_games.values()},
                 set(watched_games),
-                since,
-                now,
-                skip=remembered if from_check else {},
+                window.since,
+                window.checked_at,
+                skip=window.seen_pulls,
+                pulled_at_end=window.pulled,
             )
 
         players = []
-        for row in watched:
-            if row.player_id not in watched_games:
+        for player_id in window.watched:
+            if player_id not in watched_games:
                 continue
-            team, game_id = watched_games[row.player_id]
-            own = [
-                item for item in injuries if item["player_id"] == row.player_id and item["game_id"] == game_id
-            ]
+            team, game_id = watched_games[player_id]
+            own = [item for item in injuries if item["player_id"] == player_id and item["game_id"] == game_id]
             teammates = sorted(
                 (
                     item
                     for item in injuries
-                    if item["game_id"] == game_id
-                    and item["team"] == team
-                    and item["player_id"] != row.player_id
+                    if item["game_id"] == game_id and item["team"] == team and item["player_id"] != player_id
                 ),
                 key=lambda item: (item["team"], item["name"]),
             )
-            lines = line_items.get(row.player_id, [])
+            lines = line_items.get(player_id, [])
             if own or teammates or lines:
                 players.append(
                     {
-                        "player_id": row.player_id,
-                        "name": athletes[row.player_id].display_name,
+                        "player_id": player_id,
+                        "name": athletes[player_id].display_name,
                         "team": team,
                         "game_id": game_id,
                         "injury": own[0] if own else None,
@@ -398,35 +514,38 @@ class WatchlistService:
         order = {str(event["nba_game_id"]): index for index, event in enumerate(events)}
         everyone = (
             []
-            if watched
+            if window.watched
             else sorted(injuries, key=lambda item: (order[item["game_id"]], item["team"], item["name"]))
         )
-
-        newest_source = max((source_id for source_id, _entries in sources), default=None)
-        self._record_check(
-            firebase_uid,
-            now,
-            newest_source
-            if newest_source is not None
-            else (check.injury_source_id if check is not None else None) or _NO_REPORT,
-            # The earliest check to see a pull keeps its time.
-            pulled_now | remembered,
-        )
-        return {
-            "date": slate_date.isoformat(),
-            "since": _iso_z(since),
-            "since_from": since_from,
-            "checked_at": _iso_z(now),
-            "watchlist_size": len(watched),
+        answer = {
+            "date": window.date.isoformat(),
+            "since": _iso_z(window.since),
+            "since_from": window.since_from,
+            "checked_at": _iso_z(window.checked_at),
+            "watchlist_size": len(window.watched),
             "changed": bool(players or everyone),
             "players": players,
             "injuries": everyone,
         }
+        resolved = replace(
+            window,
+            baseline=baseline,
+            newest=max((source_id for source_id, _entries in sources), default=_NO_REPORT),
+            pulled=frozenset(pulled),
+        )
+        return answer, resolved
 
     def _record_check(
-        self, firebase_uid: str, now: datetime, source_id: int | None, pulled: Mapping[str, str]
+        self,
+        firebase_uid: str,
+        now: datetime,
+        source_id: int | None,
+        pulled: Mapping[str, str],
+        token: str,
+        window: _Window,
     ) -> None:
         table = ChangesCheck.__table__
+        windows = ChangesWindow.__table__
         values = {
             "checked_at": now,
             "injury_source_id": source_id,
@@ -441,6 +560,16 @@ class WatchlistService:
                     set_={name: statement.excluded[name] for name in values},
                     # A slower call that started earlier never moves the cursor back.
                     where=table.c.checked_at < statement.excluded.checked_at,
+                )
+            )
+            connection.execute(
+                delete(windows).where(
+                    windows.c.firebase_uid == firebase_uid, windows.c.created_at < now - WINDOW_KEPT
+                )
+            )
+            connection.execute(
+                windows.insert().values(
+                    token=token, firebase_uid=firebase_uid, created_at=now, window=window.to_json()
                 )
             )
 
@@ -502,8 +631,9 @@ def _report(
 
 def _status_changes(
     reports: Sequence[_Report], since: datetime, stored_baseline: int | None
-) -> list[dict[str, Any]]:
-    """Each status that differs between the report in force at ``since`` and the newest report."""
+) -> tuple[list[dict[str, Any]], int]:
+    """Each status that differs between the report in force at ``since`` and the newest report, and that
+    baseline's source (``_NO_REPORT`` for none)."""
 
     ids = [report.source_id for report in reports]
     if stored_baseline == _NO_REPORT:
@@ -547,7 +677,7 @@ def _status_changes(
                 "report_time": changed_on[key].report_time,
             }
         )
-    return items
+    return items, _NO_REPORT if start is None else reports[start].source_id
 
 
 # -- lines ----------------------------------------------------------------------------
@@ -597,14 +727,18 @@ def _line_changes(
     now: datetime,
     *,
     skip: Mapping[str, str],
-) -> tuple[dict[int, list[dict[str, Any]]], dict[str, str]]:
-    """Each watched player's posted, moved and pulled sportsbook lines since ``since``, and every pulled cell seen.
+    pulled_at_end: frozenset[str] | None,
+) -> tuple[dict[int, list[dict[str, Any]]], set[str]]:
+    """Each watched player's posted, moved and pulled sportsbook lines between ``since`` and ``now``, and
+    every cell pulled at ``now``.
 
     ``skip`` maps each pulled cell the previous check saw to when a check first saw it pulled.
+    ``pulled_at_end`` is the cells an earlier read of this window found pulled; ``None`` reads what the
+    books post now.
     """
 
     if not game_ids or not player_ids:
-        return {}, {}
+        return {}, set()
     quote = SportsbookPropQuote.__table__
     latest = SportsbookPropLatest.__table__
     books = sorted(SPORTSBOOK_BOOKS)
@@ -623,24 +757,34 @@ def _line_changes(
             quote.c.canonical_game_id.in_(sorted(game_ids)),
             quote.c.canonical_player_id.in_(sorted(player_ids)),
             quote.c.book.in_(books),
+            quote.c.observed_at <= now,
         )
         .order_by(quote.c.observed_at, quote.c.quote_id)
     ).all()
-    posted = {
-        (str(row.canonical_game_id), int(row.canonical_player_id), str(row.market_category), str(row.book))
-        for row in connection.execute(
-            select(
-                latest.c.canonical_game_id,
-                latest.c.canonical_player_id,
-                latest.c.market_category,
-                latest.c.book,
-            ).where(
-                latest.c.canonical_game_id.in_(sorted(game_ids)),
-                latest.c.canonical_player_id.in_(sorted(player_ids)),
-                latest.c.book.in_(books),
+    posted = (
+        set()
+        if pulled_at_end is not None
+        else {
+            (
+                str(row.canonical_game_id),
+                int(row.canonical_player_id),
+                str(row.market_category),
+                str(row.book),
             )
-        )
-    }
+            for row in connection.execute(
+                select(
+                    latest.c.canonical_game_id,
+                    latest.c.canonical_player_id,
+                    latest.c.market_category,
+                    latest.c.book,
+                ).where(
+                    latest.c.canonical_game_id.in_(sorted(game_ids)),
+                    latest.c.canonical_player_id.in_(sorted(player_ids)),
+                    latest.c.book.in_(books),
+                )
+            )
+        }
+    )
     cells: dict[Cell, list[_Sighting]] = {}
     for row in history:
         cell = (
@@ -653,7 +797,7 @@ def _line_changes(
             _Sighting(assume_utc(row.observed_at), (float(row.line), row.over_price, row.under_price))
         )
     items: dict[int, list[dict[str, Any]]] = {}
-    pulled_seen: dict[str, str] = {}
+    pulled_seen: set[str] = set()
     kinds = {"posted": 0, "moved": 1, "pulled": 2}
     for cell, sightings in cells.items():
         prefix = _cell_key(cell, "")
@@ -664,7 +808,9 @@ def _line_changes(
             at_since = None
         changed_after = any(run.at > since for run in runs)
         last = runs[-1]
-        if cell in posted:
+        key = _cell_key(cell, _iso_z(last.at))
+        posted_now = cell in posted if pulled_at_end is None else key not in pulled_at_end
+        if posted_now:
             if at_since is None and changed_after:
                 kind, old, new = "posted", None, _value(last)
             elif at_since is not None and at_since.value[0] != last.value[0]:
@@ -672,9 +818,7 @@ def _line_changes(
             else:
                 continue
         else:
-            seen_at = _iso_z(last.at)
-            key = _cell_key(cell, seen_at)
-            pulled_seen[key] = skip.get(key, _iso_z(now))
+            pulled_seen.add(key)
             if key in skip:
                 continue
             kind, old, new = "pulled", _value(last), None

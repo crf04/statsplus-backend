@@ -1,6 +1,6 @@
 """Postgres checks for the watchlist and changes (crf04/statsplus#558): migration
 091 reruns, the watchlist limit holds under its row lock, and the changes check
-row upserts so the next call starts from it."""
+row upserts so the next call starts from it, and an answer re-reads exactly."""
 
 from __future__ import annotations
 
@@ -65,7 +65,9 @@ def _service(engine, clock):
 
 
 def test_migration_091_reruns_and_the_watchlist_holds_100_on_postgres(engine):
-    assert {"user_watchlist", "user_change_checks"} <= set(inspect(engine).get_table_names())
+    assert {"user_watchlist", "user_change_checks", "user_change_windows"} <= set(
+        inspect(engine).get_table_names()
+    )
     assert run_migrations(engine).applied == ()
     service = _service(engine, Clock())
 
@@ -137,3 +139,23 @@ def test_the_check_row_upserts_and_the_next_call_starts_from_it_on_postgres(engi
         "last_check",
         False,
     )
+
+
+def test_a_re_read_returns_the_same_answer_and_records_nothing_on_postgres(engine):
+    clock = Clock()
+    clock.now = NOW + timedelta(microseconds=250)
+    service = _service(engine, clock)
+    repository = InjurySnapshotRepository(engine)
+    _report(repository, NOW - timedelta(hours=3), AFTERNOON, ("Jayson Tatum", "BOS", "Questionable"))
+    service.add("u", [TATUM])
+    first = service.changes("u", {})
+    _report(repository, NOW + timedelta(minutes=1), AFTERNOON, ("Jayson Tatum", "BOS", "Out"))
+    clock.now = NOW + timedelta(minutes=2)
+    again = service.changes("u", {"from_check": first["check"]})
+    following = service.changes("u", {})
+
+    assert again == {**first, "recorded": False}
+    assert following["since"] == "2026-12-17T21:40:00Z"
+    assert [(item["old_status"], item["new_status"]) for item in [following["players"][0]["injury"]]] == [
+        ("Questionable", "Out")
+    ]

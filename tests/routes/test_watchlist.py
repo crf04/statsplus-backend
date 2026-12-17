@@ -9,6 +9,7 @@ replaced.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from threading import Event, Thread
 
@@ -28,6 +29,19 @@ WILLIAMS_OKC, WILLIAMS_PHX = 1631114, 1641000
 BOS_NYK, LAL_DEN = "0022600420", "0022600421"
 #: 4:40 pm Eastern on 2026-12-17.
 NOW = datetime(2026, 12, 17, 21, 40, tzinfo=UTC)
+
+
+class _Token:
+    """Equal to any opaque ``check`` token."""
+
+    def __eq__(self, other):
+        return isinstance(other, str) and re.fullmatch(r"[A-Za-z0-9_-]{16}", other) is not None
+
+    def __repr__(self):
+        return "TOKEN"
+
+
+TOKEN = _Token()
 
 
 def _event(game_id, away, home, tip):
@@ -400,6 +414,8 @@ def test_the_first_check_covers_24_hours_with_watched_players_and_their_teammate
         "since": "2026-12-16T21:40:00Z",
         "since_from": "default",
         "checked_at": "2026-12-17T21:40:00Z",
+        "check": TOKEN,
+        "recorded": True,
         "watchlist_size": 1,
         "changed": True,
         "players": [
@@ -443,6 +459,8 @@ def test_a_change_appears_once_and_a_second_check_says_nothing_changed(
         "since": "2026-12-17T21:40:00Z",
         "since_from": "last_check",
         "checked_at": "2026-12-17T21:45:00Z",
+        "check": TOKEN,
+        "recorded": True,
         "watchlist_size": 1,
         "changed": False,
         "players": [],
@@ -808,6 +826,164 @@ def test_a_line_reposted_by_a_closing_poll_after_a_pull_the_check_saw_is_posted(
             "new": {"line": 27.5, "over": -115, "under": -105, "seen_at": "2026-12-17T21:41:00Z"},
         }
     ]
+
+
+# --- changes: re-reading an answer with from_check ---------------------------------------
+
+
+def _injuries(body):
+    return [
+        (player["name"], player["injury"]["old_status"], player["injury"]["new_status"])
+        for player in body["players"]
+    ]
+
+
+def test_a_re_read_returns_the_answer_and_leaves_a_later_report_to_the_next_check(
+    client, headers, clock, reports
+):
+    """A client that showed only part of an answer reads the rest with from_check: a report stored in
+    between is not consumed, so the next check still shows it."""
+
+    _watch(client, headers, TATUM, BRUNSON)
+    _report(
+        reports,
+        NOW - timedelta(minutes=10),
+        "2026-12-17T16:30:00-05:00",
+        ("Jayson Tatum", "BOS", "Questionable"),
+        ("Jalen Brunson", "NYK", "Questionable"),
+    )
+    first = _changes(client, headers).get_json()
+    _watch(client, headers, LEBRON)
+    _report(
+        reports,
+        NOW + timedelta(minutes=1),
+        "2026-12-17T16:41:00-05:00",
+        ("Jayson Tatum", "BOS", "Out"),
+        ("Jalen Brunson", "NYK", "Out"),
+    )
+    clock.now = NOW + timedelta(minutes=2)
+    again = _changes(client, headers, date="2026-12-17", from_check=first["check"]).get_json()
+    clock.now = NOW + timedelta(minutes=3)
+    following = _changes(client, headers).get_json()
+
+    assert _injuries(first) == [
+        ("Jayson Tatum", None, "Questionable"),
+        ("Jalen Brunson", None, "Questionable"),
+    ]
+    assert again == {**first, "recorded": False}
+    assert (following["since"], following["since_from"]) == ("2026-12-17T21:40:00Z", "last_check")
+    assert _injuries(following) == [
+        ("Jayson Tatum", "Questionable", "Out"),
+        ("Jalen Brunson", "Questionable", "Out"),
+    ]
+
+
+def test_a_re_read_keeps_the_baseline_of_a_check_that_found_a_late_report(client, headers, clock, reports):
+    """The default call compares from the report stored at the last check; a re-read uses that same
+    baseline, never the report whose header time is before ``since``."""
+
+    _watch(client, headers, TATUM, BRUNSON)
+    _report(
+        reports,
+        NOW - timedelta(minutes=20),
+        "2026-12-17T16:00:00-05:00",
+        ("Jayson Tatum", "BOS", "Questionable"),
+        ("Jalen Brunson", "NYK", "Questionable"),
+    )
+    _changes(client, headers)
+    # Published at 4:30 pm ET, before the 4:40 pm check; stored at 4:55 pm.
+    _report(
+        reports,
+        NOW + timedelta(minutes=15),
+        "2026-12-17T16:30:00-05:00",
+        ("Jayson Tatum", "BOS", "Out"),
+        ("Jalen Brunson", "NYK", "Out"),
+    )
+    clock.now = NOW + timedelta(minutes=20)
+    first = _changes(client, headers).get_json()
+    clock.now = NOW + timedelta(minutes=21)
+    again = _changes(client, headers, from_check=first["check"]).get_json()
+
+    assert _injuries(first) == [
+        ("Jayson Tatum", "Questionable", "Out"),
+        ("Jalen Brunson", "Questionable", "Out"),
+    ]
+    assert again == {**first, "recorded": False}
+
+
+def test_a_re_read_returns_the_lines_as_they_stood_and_records_no_pull(client, headers, clock, engine, lines):
+    _watch(client, headers, TATUM)
+    first = _changes(client, headers).get_json()
+    # After the check: Points move again and FanDuel pulls assists.
+    _poll(
+        engine,
+        NOW + timedelta(minutes=1),
+        _quote(TATUM, "PTS", "draftkings", 25.5, -110, -110),
+        REB_DK_REPRICED,
+    )
+    clock.now = NOW + timedelta(minutes=5)
+    again = _changes(client, headers, from_check=first["check"]).get_json()
+    clock.now = NOW + timedelta(minutes=6)
+    following = _changes(client, headers).get_json()
+
+    assert [(line["kind"], line["market"]) for line in first["players"][0]["lines"]] == [
+        ("posted", "AST"),
+        ("moved", "PTS"),
+        ("pulled", "REB"),
+    ]
+    assert again == {**first, "recorded": False}
+    assert following["players"][0]["lines"] == [
+        {
+            "kind": "pulled",
+            "game_id": BOS_NYK,
+            "market": "AST",
+            "book": "fanduel",
+            "old": {"line": 4.5, "over": 100, "under": -130, "seen_at": "2026-12-17T15:00:00Z"},
+            "new": None,
+        },
+        {
+            "kind": "moved",
+            "game_id": BOS_NYK,
+            "market": "PTS",
+            "book": "draftkings",
+            "old": {"line": 26.5, "over": -110, "under": -110, "seen_at": "2026-12-17T18:31:40Z"},
+            "new": {"line": 25.5, "over": -110, "under": -110, "seen_at": "2026-12-17T21:41:00Z"},
+        },
+    ]
+
+
+def test_a_re_read_of_a_check_with_a_pull_already_seen_leaves_it_out(client, headers, clock, engine, lines):
+    _watch(client, headers, TATUM)
+    _changes(client, headers)
+    clock.now = NOW + timedelta(minutes=5)
+    quiet = _changes(client, headers).get_json()
+    clock.now = NOW + timedelta(minutes=6)
+
+    assert quiet["changed"] is False
+    assert _changes(client, headers, from_check=quiet["check"]).get_json() == {**quiet, "recorded": False}
+
+
+def test_from_check_reads_only_the_callers_own_recent_answers(client, engine, headers, clock, authenticate):
+    with engine.begin() as connection:
+        connection.execute(insert(User.__table__).values(firebase_uid="v", email="v@example.com"))
+    mine = _changes(client, headers).get_json()["check"]
+    theirs = _changes(client, authenticate(claims={"uid": "v"})).get_json()["check"]
+    own = authenticate(claims={"uid": "u"})
+
+    def refused(**body):
+        response = _changes(client, own, **body)
+        assert response.status_code == 400
+        return response.get_json()["error"]["details"]["parameters"]
+
+    assert refused(from_check=theirs) == ["from_check"]
+    assert refused(from_check="no-such-check") == ["from_check"]
+    assert refused(from_check=7) == ["from_check"]
+    assert refused(from_check=mine, since="2026-12-17T20:00:00Z") == ["since", "from_check"]
+    assert refused(from_check=mine, date="2026-12-18") == ["date", "from_check"]
+    clock.now = NOW + timedelta(hours=47, minutes=59)
+    assert _changes(client, own, from_check=mine).get_json()["recorded"] is False
+    clock.now = NOW + timedelta(hours=48, minutes=1)
+    assert refused(from_check=mine) == ["from_check"]
 
 
 # --- changes: since and errors ----------------------------------------------------------

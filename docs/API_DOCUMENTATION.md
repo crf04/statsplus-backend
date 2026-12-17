@@ -6582,9 +6582,10 @@ invalid_input` for a malformed date.
 every field, status and example, is `docs/contracts/watchlist-changes.md` in
 crf04/statsplus. Migration 091 adds `user_watchlist` (one row per watched
 player: `firebase_uid`, `player_id`, the catalog `name` when added,
-`added_at`) and `user_change_checks` (one row per user: `checked_at`, the
+`added_at`), `user_change_checks` (one row per user: `checked_at`, the
 newest `nba_official` injury source stored at that call, and the pulled line
-cells it saw). All four routes are signed in (waitlisted accounts get `403
+cells it saw) and `user_change_windows` (one row per changes answer, kept 48
+hours: its `check` token and the window it compared). All four routes are signed in (waitlisted accounts get `403
 waitlisted`) and use the shared per-user rate limit. Nothing is metered or
 gated by tier.
 
@@ -6598,7 +6599,8 @@ gated by tier.
   `not_found`) plus the watchlist after the call. Both are idempotent; an
   unresolved reference never fails the call. A malformed `players` is `400
   invalid_input` with `details.parameters: ["players"]`.
-- `POST /api/user/changes` takes an optional `{"date", "since"}`. `since`
+- `POST /api/user/changes` takes an optional `{"date", "since"}`, or
+  `{"from_check"}`. `since`
   defaults to the previous call's `checked_at`, else 24 hours back, and is
   clamped to 48 hours back; a future or malformed `since`, or a malformed
   `date`, is `400 invalid_input`. Every call records itself as the user's
@@ -6608,11 +6610,20 @@ gated by tier.
   cells at `since` with what the book posts now (line changes only; a pull
   already seen by the previous check is not repeated). With an empty
   watchlist, `injuries` lists every status change on the date's report.
-  `"changed": false` with empty lists is the nothing-changed answer.
+  `"changed": false` with empty lists is the nothing-changed answer. Line
+  history is read up to `checked_at`. Each answer carries `check`, a token
+  for the window it compared (start: `since`, the baseline report, the pulls
+  already seen; end: the newest report, `checked_at`, the pulls then, the
+  watchlist), and `recorded: true`. `from_check` with one of the caller's
+  own tokens from the last 48 hours returns that answer again, exactly, with
+  `recorded: false`, and records nothing; an unknown, another user's or an
+  expired token, or one sent with `since` or another `date`, is `400
+  invalid_input` naming `from_check`.
 
-Unreferenced `injury_source_snapshots` rows are now kept for 72 hours after
+Unreferenced `injury_source_snapshots` rows are now kept for 120 hours after
 they were last seen (besides the newest 12), so the changes read always finds
-the report in force 48 hours back.
+the report in force 48 hours back, and a re-read 48 hours later still finds
+that answer's baseline.
 
 ### Targets
 

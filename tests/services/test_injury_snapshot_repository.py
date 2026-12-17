@@ -210,8 +210,8 @@ def test_source_retention_prunes_only_old_unreferenced_evidence(tmp_path):
             raw_payload=[{"version": version}],
             source_entries=[],
             normalized_entries=[],
-            # The last report comes 73 hours on, so every earlier one is out of the history window.
-            retrieved_at=NOW + timedelta(hours=73) if version == 14 else NOW,
+            # The last report comes 121 hours on, so every earlier one is out of the history window.
+            retrieved_at=NOW + timedelta(hours=121) if version == 14 else NOW,
             unresolved_team_entry_count=0,
         )
 
@@ -227,7 +227,7 @@ def test_source_retention_prunes_only_old_unreferenced_evidence(tmp_path):
     assert repository.get_evidence(rotating_scope).raw_payload == [{"version": 14}]
 
 
-def test_source_retention_keeps_every_report_seen_in_the_last_72_hours(tmp_path):
+def test_source_retention_keeps_every_report_seen_in_the_last_120_hours(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'history.sqlite3'}")
     run_migrations(engine)
     repository = InjurySnapshotRepository(engine)
@@ -244,7 +244,7 @@ def test_source_retention_keeps_every_report_seen_in_the_last_72_hours(tmp_path)
             unresolved_team_entry_count=0,
         )
 
-    # The newest is seen at NOW + 57h: all 20 fall inside 72 hours.
+    # The newest is seen at NOW + 57h: all 20 fall inside 120 hours.
     kept = repository.sources_seen_since("nba_official", NOW)
     assert [entries for _id, entries in kept] == [({"version": version},) for version in range(20)]
     assert [

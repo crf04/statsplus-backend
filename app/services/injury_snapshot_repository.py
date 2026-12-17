@@ -67,8 +67,10 @@ class InjurySnapshotRepository:
     # referencing a source. Referenced historical evidence is never pruned.
     UNREFERENCED_SOURCE_RETENTION_COUNT = 12
     #: Every source seen this recently is kept too, so the changes read
-    #: (crf04/statsplus#558) finds the report in force 48 hours back.
-    SOURCE_HISTORY_RETENTION = timedelta(hours=72)
+    #: (crf04/statsplus#558) finds the report in force 48 hours back, and a
+    #: re-read of a 48-hour-old answer still finds that answer's baseline
+    #: (48 + 48 hours, plus a day for the overnight pause).
+    SOURCE_HISTORY_RETENTION = timedelta(hours=120)
 
     def __init__(self, engine: Engine) -> None:
         if is_demo_database_url(str(engine.url)):
