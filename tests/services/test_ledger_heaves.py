@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import create_engine
 
 from app.migrations import run_migrations
@@ -296,3 +297,30 @@ def test_2026_27_heaves_are_excluded_when_pbp_stats_differs_from_nba_elsewhere(t
     teams = {fact.team_id: fact for fact in game.team_facts}
     assert (teams[NYK].field_goals_attempted, teams[NYK].three_pointers_attempted) == (97, 48)
     assert (teams[MIA].field_goals_attempted, teams[MIA].three_pointers_attempted) == (83, 47)
+
+
+@pytest.mark.parametrize(
+    ("team_id", "stat"),
+    [(NYK, "FG2A"), (MIA, "FG3A")],
+    ids=["heave-team-fga", "heave-free-team-3pa"],
+)
+def test_2026_27_heave_game_keeps_pbp_evidence_when_other_attempts_differ(tmp_path, team_id, stat):
+    # Only the heave team's 3PA guards a double subtraction; one more 2PA on
+    # NYK (as IND's FGA in 0022601218) or 3PA on MIA is left to reconciliation.
+    payload = _pbp_stats("0022600345")
+    side = "Home" if int(payload["home_team_id"]) == team_id else "Away"
+    player = next(row for row in payload["stats"][side]["FullGame"] if str(row["EntityId"]) != "0")
+    for row in (player, payload["team_results"][side]["FullGame"]):
+        row[stat] = int(row.get(stat) or 0) + 1
+        if "FGA" in row:
+            row["FGA"] += 1
+
+    result, game = _refresh(
+        tmp_path,
+        game_id="0022600345",
+        pbp_stats=payload,
+        cutoff=datetime(2026, 12, 14, 12, tzinfo=UTC),
+    )
+
+    assert result.complete
+    assert all(fact.def_two_pt_rebounds is not None for fact in game.player_facts)
