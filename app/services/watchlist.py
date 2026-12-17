@@ -8,7 +8,10 @@ book posts now in ``sportsbook_prop_latest``.
 
 Injury changes compare the report in force at ``since`` (the baseline) with
 the newest stored report.  Line changes compare each book cell's value at
-``since`` with its value now; only a change of the line number counts.  A pull
+``since`` with its value now; only a change of the line number counts.  "Now"
+is the newest quote row stored when the call reads, and the next call from
+this check starts at that row, so a poll stored after a check belongs to the
+next one even when it completed earlier.  A pull
 writes no row, so a pulled line's pull time is unknown: the user's check row
 records the pulled lines each call saw and when, and the next call from that
 check leaves them out, and counts a row stored after a pull it saw as a re-post.
@@ -27,7 +30,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection, Engine
@@ -42,6 +45,7 @@ from app.models.watchlist import ChangesCheck, ChangesWindow, WatchedPlayer
 from app.services.athlete_resolver import CanonicalAthlete, catalog_athlete_matches
 from app.services.injury_listing import report_status, slate_events
 from app.services.matchup_injuries import INJURY_SOURCE, AthleteNameIndex
+from app.services.request_reads import request_read_scope
 from app.services.research_season import schedule_season
 from app.services.sportsbook_quotes import SPORTSBOOK_BOOKS
 
@@ -155,6 +159,7 @@ class _Report:
 class _Sighting:
     at: datetime
     value: Value
+    quote_id: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,9 +168,12 @@ class _Window:
 
     ``baseline`` is the injury source the comparison starts from (``_NO_REPORT``
     for none; ``None`` before it is resolved, picked by header time), ``newest``
-    the newest source it reads (``None``: all stored), ``seen_pulls`` the pulled
-    cells counted as seen at the start, and ``pulled`` the cells pulled at
-    ``checked_at`` (``None``: read what the books post now).
+    the newest source it reads (``None``: all stored), ``lines_from`` the last
+    quote row the previous check read (``None``: start at ``since`` by observed
+    time), ``lines_to`` the last quote row this window reads (``None``: the
+    newest stored), ``seen_pulls`` the pulled cells counted as seen at the
+    start, and ``pulled`` the cells pulled at ``checked_at`` (``None``: read
+    what the books post now).
     """
 
     date: date
@@ -175,6 +183,8 @@ class _Window:
     watched: tuple[int, ...]
     baseline: int | None
     newest: int | None
+    lines_from: int | None
+    lines_to: int | None
     seen_pulls: Mapping[str, str]
     pulled: frozenset[str] | None
 
@@ -188,6 +198,8 @@ class _Window:
                 "watched": list(self.watched),
                 "baseline": self.baseline,
                 "newest": self.newest,
+                "lines_from": self.lines_from,
+                "lines_to": self.lines_to,
                 "seen_pulls": sorted(self.seen_pulls.items()),
                 "pulled": sorted(self.pulled or ()),
             },
@@ -205,6 +217,8 @@ class _Window:
             watched=tuple(raw["watched"]),
             baseline=raw["baseline"],
             newest=raw["newest"],
+            lines_from=raw["lines_from"],
+            lines_to=raw["lines_to"],
             seen_pulls=dict(map(tuple, raw["seen_pulls"])),
             pulled=frozenset(raw["pulled"]),
         )
@@ -391,7 +405,8 @@ class WatchlistService:
             since, since_from = now - DEFAULT_LOOKBACK, "default"
         clamped = since < now - MAX_LOOKBACK
         since = max(since, now - MAX_LOOKBACK)
-        from_check = since_from == "last_check"
+        # The previous check's end is this one's start, unless clamped to 48 hours.
+        continues = since_from == "last_check" and not clamped and check is not None
         remembered = _remembered_pulls(check, now)
         answer, window = self._answer(
             _Window(
@@ -400,9 +415,11 @@ class WatchlistService:
                 since_from=since_from,
                 checked_at=now,
                 watched=watched,
-                baseline=check.injury_source_id if from_check and not clamped and check is not None else None,
+                baseline=check.injury_source_id if continues else None,
                 newest=None,
-                seen_pulls=remembered if from_check else {},
+                lines_from=check.quote_id if continues else None,
+                lines_to=None,
+                seen_pulls=remembered if since_from == "last_check" else {},
                 pulled=None,
             )
         )
@@ -473,13 +490,15 @@ class WatchlistService:
             )
             if team in game_of_team
         }
-        with self._engine.connect() as connection:
-            line_items, pulled = _line_changes(
+        # One snapshot, so the lines posted now match the history up to its newest row.
+        with request_read_scope(self._engine, repeatable_read=True) as (connection, _session):
+            line_items, pulled, lines_to = _line_changes(
                 connection,
                 {game for _team, game in watched_games.values()},
                 set(watched_games),
                 window.since,
-                window.checked_at,
+                window.lines_from,
+                window.lines_to,
                 skip=window.seen_pulls,
                 pulled_at_end=window.pulled,
             )
@@ -531,6 +550,7 @@ class WatchlistService:
             window,
             baseline=baseline,
             newest=max((source_id for source_id, _entries in sources), default=_NO_REPORT),
+            lines_to=lines_to,
             pulled=frozenset(pulled),
         )
         return answer, resolved
@@ -550,6 +570,7 @@ class WatchlistService:
             "checked_at": now,
             "injury_source_id": source_id,
             "pulled_lines": json.dumps(sorted(pulled.items()), separators=(",", ":")),
+            "quote_id": window.lines_to,
         }
         with self._engine.begin() as connection:
             dialect_insert = postgresql_insert if connection.dialect.name == "postgresql" else sqlite_insert
@@ -724,23 +745,29 @@ def _line_changes(
     game_ids: set[str],
     player_ids: set[int],
     since: datetime,
-    now: datetime,
+    lines_from: int | None,
+    lines_to: int | None,
     *,
     skip: Mapping[str, str],
     pulled_at_end: frozenset[str] | None,
-) -> tuple[dict[int, list[dict[str, Any]]], set[str]]:
-    """Each watched player's posted, moved and pulled sportsbook lines between ``since`` and ``now``, and
-    every cell pulled at ``now``.
+) -> tuple[dict[int, list[dict[str, Any]]], set[str], int]:
+    """Each watched player's posted, moved and pulled sportsbook lines between the start and the end,
+    every cell pulled at the end, and the end's quote row.
 
+    The start is quote row ``lines_from`` (the last one the previous check read), else ``since`` by
+    observed time; the end is quote row ``lines_to``, else the newest stored.  Writers commit quote
+    rows in id order (``sportsbook_quotes``), so a row bound is exactly what was stored then.
     ``skip`` maps each pulled cell the previous check saw to when a check first saw it pulled.
     ``pulled_at_end`` is the cells an earlier read of this window found pulled; ``None`` reads what the
     books post now.
     """
 
-    if not game_ids or not player_ids:
-        return {}, set()
     quote = SportsbookPropQuote.__table__
     latest = SportsbookPropLatest.__table__
+    if lines_to is None:
+        lines_to = connection.execute(select(func.max(quote.c.quote_id))).scalar() or 0
+    if not game_ids or not player_ids:
+        return {}, set(), lines_to
     books = sorted(SPORTSBOOK_BOOKS)
     history = connection.execute(
         select(
@@ -752,12 +779,13 @@ def _line_changes(
             quote.c.over_price,
             quote.c.under_price,
             quote.c.observed_at,
+            quote.c.quote_id,
         )
         .where(
             quote.c.canonical_game_id.in_(sorted(game_ids)),
             quote.c.canonical_player_id.in_(sorted(player_ids)),
             quote.c.book.in_(books),
-            quote.c.observed_at <= now,
+            quote.c.quote_id <= lines_to,
         )
         .order_by(quote.c.observed_at, quote.c.quote_id)
     ).all()
@@ -794,19 +822,27 @@ def _line_changes(
             str(row.book),
         )
         cells.setdefault(cell, []).append(
-            _Sighting(assume_utc(row.observed_at), (float(row.line), row.over_price, row.under_price))
+            _Sighting(
+                assume_utc(row.observed_at),
+                (float(row.line), row.over_price, row.under_price),
+                int(row.quote_id),
+            )
         )
     items: dict[int, list[dict[str, Any]]] = {}
     pulled_seen: set[str] = set()
     kinds = {"posted": 0, "moved": 1, "pulled": 2}
+
+    def stored_by_start(run: _Sighting) -> bool:
+        return run.at <= since if lines_from is None else run.quote_id <= lines_from
+
     for cell, sightings in cells.items():
         prefix = _cell_key(cell, "")
         runs = _runs(sightings, [parse_utc_iso(at) for key, at in skip.items() if key.startswith(prefix)])
-        at_since = next((run for run in reversed(runs) if run.at <= since), None)
+        at_since = next((run for run in reversed(runs) if stored_by_start(run)), None)
         if at_since is not None and _cell_key(cell, _iso_z(at_since.at)) in skip:
             # A check already saw that value pulled, and nothing was stored until ``since``.
             at_since = None
-        changed_after = any(run.at > since for run in runs)
+        changed_after = not all(map(stored_by_start, runs))
         last = runs[-1]
         key = _cell_key(cell, _iso_z(last.at))
         posted_now = cell in posted if pulled_at_end is None else key not in pulled_at_end
@@ -828,7 +864,7 @@ def _line_changes(
         )
     for entries in items.values():
         entries.sort(key=lambda item: (item["market"], item["book"], kinds[item["kind"]]))
-    return items, pulled_seen
+    return items, pulled_seen, lines_to
 
 
 __all__ = ["WATCHLIST_LIMIT", "WatchlistService", "player_references"]

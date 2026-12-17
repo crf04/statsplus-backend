@@ -963,6 +963,78 @@ def test_a_re_read_of_a_check_with_a_pull_already_seen_leaves_it_out(client, hea
     assert _changes(client, headers, from_check=quiet["check"]).get_json() == {**quiet, "recorded": False}
 
 
+def _paid_poll(engine, completed_at):
+    """A collector's write-ahead poll, completed at ``completed_at``; its quotes are published later."""
+
+    return SportsbookQuoteStore(engine).record_unstored_poll(
+        odds_event_id="evt",
+        game_id=BOS_NYK,
+        started_at=completed_at,
+        completed_at=completed_at,
+        outcome="complete",
+        is_closing=False,
+    )
+
+
+def _publish(engine, poll_id, *quotes):
+    SportsbookQuoteStore(engine).publish_poll(
+        poll_id, game_id=BOS_NYK, is_closing=False, quotes=list(quotes), unresolved_count=0
+    )
+
+
+PTS_UP = _quote(TATUM, "PTS", "draftkings", 28.5, -110, -110)
+PTS_OPEN_VALUE = {"line": 27.5, "over": -115, "under": -105, "seen_at": "2026-12-17T21:30:00Z"}
+PTS_UP_VALUE = {"line": 28.5, "over": -110, "under": -110, "seen_at": "2026-12-17T21:39:59Z"}
+
+
+def test_a_re_read_leaves_out_a_poll_completed_before_the_check_but_stored_after_it(
+    client, headers, clock, engine
+):
+    _watch(client, headers, TATUM)
+    _poll(engine, NOW - timedelta(minutes=10), PTS_OPEN)
+    poll_id = _paid_poll(engine, NOW - timedelta(seconds=1))
+    first = _changes(client, headers).get_json()
+    _publish(engine, poll_id, PTS_UP)
+    clock.now = NOW + timedelta(seconds=1)
+    again = _changes(client, headers, from_check=first["check"]).get_json()
+
+    assert first["players"][0]["lines"] == [
+        {
+            "kind": "posted",
+            "game_id": BOS_NYK,
+            "market": "PTS",
+            "book": "draftkings",
+            "old": None,
+            "new": PTS_OPEN_VALUE,
+        }
+    ]
+    assert again == {**first, "recorded": False}
+
+
+def test_the_next_check_reports_a_poll_stored_after_the_last_one_once(client, headers, clock, engine):
+    _watch(client, headers, TATUM)
+    _poll(engine, NOW - timedelta(minutes=10), PTS_OPEN)
+    poll_id = _paid_poll(engine, NOW - timedelta(seconds=1))
+    _changes(client, headers)
+    _publish(engine, poll_id, PTS_UP)
+    clock.now = NOW + timedelta(minutes=1)
+    following = _changes(client, headers).get_json()
+    clock.now = NOW + timedelta(minutes=2)
+    after = _changes(client, headers).get_json()
+
+    assert following["players"][0]["lines"] == [
+        {
+            "kind": "moved",
+            "game_id": BOS_NYK,
+            "market": "PTS",
+            "book": "draftkings",
+            "old": PTS_OPEN_VALUE,
+            "new": PTS_UP_VALUE,
+        }
+    ]
+    assert after["changed"] is False
+
+
 def test_from_check_reads_only_the_callers_own_recent_answers(client, engine, headers, clock, authenticate):
     with engine.begin() as connection:
         connection.execute(insert(User.__table__).values(firebase_uid="v", email="v@example.com"))

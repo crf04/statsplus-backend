@@ -28,6 +28,8 @@ class ChangesCheck(Base):
     injury_source_id = Column(Integer, nullable=True)
     #: JSON list of the pulled line cells that call saw, so a pull is reported once.
     pulled_lines = Column(Text, nullable=False)
+    #: The newest ``sportsbook_prop_quotes`` row that call read; the next call's lines start there.
+    quote_id = Column(Integer, nullable=True)
 
 
 class ChangesWindow(Base):
@@ -42,5 +44,6 @@ class ChangesWindow(Base):
     )
     created_at = Column(DateTime(timezone=True), nullable=False)
     #: JSON: the date, since and its origin, checked_at, the baseline and newest injury
-    #: sources, the pulled lines counted as seen at the start and those pulled at the end.
+    #: sources, the first and last quote rows read, the pulled lines counted as seen at
+    #: the start and those pulled at the end.
     window = Column(Text, nullable=False)

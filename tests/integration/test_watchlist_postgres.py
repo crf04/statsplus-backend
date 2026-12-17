@@ -1,6 +1,7 @@
 """Postgres checks for the watchlist and changes (crf04/statsplus#558): migration
 091 reruns, the watchlist limit holds under its row lock, and the changes check
-row upserts so the next call starts from it, and an answer re-reads exactly."""
+row upserts so the next call starts from it, and an answer re-reads exactly,
+even when quote writers overlap the check."""
 
 from __future__ import annotations
 
@@ -8,7 +9,8 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import timedelta
-from threading import Barrier, BrokenBarrierError, local
+from threading import Barrier, BrokenBarrierError, Event, local
+from time import monotonic
 
 import pytest
 from sqlalchemy import create_engine, event, insert, inspect, text
@@ -17,9 +19,11 @@ from app.config.settings import RuntimeSettings
 from app.migrations import run_migrations
 from app.models.user import User
 from app.services.injury_snapshot_repository import InjurySnapshotRepository
+from app.services.sportsbook_quotes import ResolvedQuote, SportsbookQuoteStore
 from app.services.watchlist import WatchlistService
 from tests.routes.test_watchlist import (
     AFTERNOON,
+    BOS_NYK,
     BROWN,
     BRUNSON,
     EVE,
@@ -158,4 +162,61 @@ def test_a_re_read_returns_the_same_answer_and_records_nothing_on_postgres(engin
     assert following["since"] == "2026-12-17T21:40:00Z"
     assert [(item["old_status"], item["new_status"]) for item in [following["players"][0]["injury"]]] == [
         ("Questionable", "Out")
+    ]
+
+
+def test_a_quote_row_stored_after_the_check_stays_out_of_its_re_read_on_postgres(engine):
+    """Writer A takes the lower quote id but commits after the check; writer B, started later, waits for
+    A. Without that wait B commits first, the check reads up to B's higher id, and the re-read finds A."""
+
+    clock = Clock()
+    service = _service(engine, clock)
+    service.add("u", [TATUM])
+    store = SportsbookQuoteStore(engine)
+    a_inserted, release_a, per_thread = Event(), Event(), local()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def hold(conn, cursor, statement, parameters, context, executemany):
+        if getattr(per_thread, "hold", False) and statement.startswith("INSERT INTO sportsbook_prop_quotes"):
+            a_inserted.set()
+            release_a.wait(timeout=10)
+
+    def write(book, line, *, hold=False):
+        per_thread.hold = hold
+        market = "PTS" if book == "draftkings" else "REB"
+        store.record_poll(
+            odds_event_id="evt",
+            game_id=BOS_NYK,
+            started_at=NOW - timedelta(minutes=1),
+            completed_at=NOW - timedelta(minutes=1),
+            cost=None,
+            remaining=None,
+            is_closing=False,
+            quotes=[ResolvedQuote(TATUM, market, book, line, -110, -110, None)],
+            books=frozenset({book}),
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        a = pool.submit(write, "draftkings", 27.5, hold=True)
+        assert a_inserted.wait(timeout=5)
+        b = pool.submit(write, "fanduel", 8.5)
+        deadline = monotonic() + 5
+        with engine.connect() as connection:
+            while not b.done() and monotonic() < deadline:
+                if connection.execute(text("SELECT count(*) FROM pg_locks WHERE NOT granted")).scalar():
+                    break
+        first = service.changes("u", {})
+        release_a.set()
+        a.result(timeout=10)
+        b.result(timeout=10)
+    event.remove(engine, "after_cursor_execute", hold)
+    clock.now = NOW + timedelta(minutes=1)
+    again = service.changes("u", {"from_check": first["check"]})
+    following = service.changes("u", {})
+
+    assert again == {**first, "recorded": False}
+    assert first["changed"] is False
+    assert [(line["kind"], line["market"]) for line in following["players"][0]["lines"]] == [
+        ("posted", "PTS"),
+        ("posted", "REB"),
     ]
