@@ -367,8 +367,10 @@ def exclude_heaves(
 
     LiveData logs only a missed heave as a ``heave`` action naming its shooter;
     a made heave is an ordinary made three that NBA.com still counts. The
-    corrected team attempts must equal the final LiveData box score, so PBP
-    Stats attempts that already leave heaves out are not reduced twice.
+    corrected 3PA of each side with heaves must equal the final LiveData box
+    score, so PBP Stats attempts that already leave heaves out are not reduced
+    twice. Any other difference from NBA.com is left to the box-score
+    reconciliation, as it is in a game without heaves.
     """
 
     actions = play_by_play["game"]["actions"]
@@ -381,6 +383,7 @@ def exclude_heaves(
         return dict(pbp_observation)
     observation = deepcopy(dict(pbp_observation))
     remaining = Counter(heaves)
+    sides_with_heaves = []
     for side in ("Home", "Away"):
         team_heaves = 0
         for row in _pbp_side_rows(observation, side):
@@ -394,22 +397,17 @@ def exclude_heaves(
             if total is None:
                 raise ProviderResponseError("PBP Stats team totals are missing for a side with heaves.")
             _subtract_heaves(total, team_heaves)
+            sides_with_heaves.append(side)
     if +remaining:
         raise ProviderResponseError("An NBA LiveData heave has no PBP Stats shooter row.")
     box_score = fetch_box_score()["game"]
     box_by_team = {int(box_score[key]["teamId"]): box_score[key] for key in ("homeTeam", "awayTeam")}
-    for side in ("Home", "Away"):
+    for side in sides_with_heaves:
         box_team = box_by_team.get(int(observation.get(f"{side.lower()}_team_id") or 0))
         if box_team is None:
             raise ProviderResponseError("PBP Stats and the NBA LiveData box score name different teams.")
-        total = _pbp_team_total(observation, side) or {}
-        three_point_attempts = int(total.get("FG3A") or 0)
-        field_goal_attempts = total.get("FGA")
-        if field_goal_attempts is None:
-            field_goal_attempts = int(total.get("FG2A") or 0) + three_point_attempts
-        box = box_team["statistics"]
-        box_attempts = (_count(box, "fieldGoalsAttempted"), _count(box, "threePointersAttempted"))
-        if (int(field_goal_attempts), three_point_attempts) != box_attempts:
+        total = _pbp_team_total(observation, side)
+        if int(total.get("FG3A") or 0) != _count(box_team["statistics"], "threePointersAttempted"):
             raise ProviderResponseError(
                 "PBP Stats attempts without heaves do not match the NBA LiveData box score."
             )
