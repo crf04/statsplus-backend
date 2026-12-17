@@ -84,8 +84,8 @@ def _statuses(client, method, path, count, **kwargs):
 # --- the 429 contract ------------------------------------------------------
 
 
-def test_31st_preview_in_a_minute_is_the_exact_429_and_another_user_is_unaffected(client, signed_in, served):
-    for _ in range(30):
+def test_61st_preview_in_a_minute_is_the_exact_429_and_another_user_is_unaffected(client, signed_in, served):
+    for _ in range(60):
         assert client.post("/api/user/targets/preview", json={}, headers=_as("user-a")).status_code == 200
 
     limited = client.post("/api/user/targets/preview", json={}, headers=_as("user-a"))
@@ -98,7 +98,7 @@ def test_31st_preview_in_a_minute_is_the_exact_429_and_another_user_is_unaffecte
 
 
 def test_a_user_is_limited_by_uid_whatever_ip_they_come_from(client, signed_in, served):
-    for hop in range(30):
+    for hop in range(60):
         client.post(
             "/api/user/targets/preview",
             json={},
@@ -117,7 +117,7 @@ def test_a_user_is_limited_by_uid_whatever_ip_they_come_from(client, signed_in, 
 @pytest.mark.parametrize(
     ("method", "path", "allowed"),
     [
-        ("post", "/api/user/targets/preview", 30),
+        ("post", "/api/user/targets/preview", 60),
         ("get", "/api/user/targets/7/backtest", 60),
         ("post", "/api/nl-query", 30),
         ("get", "/api/dfs/board", 30),
@@ -190,7 +190,7 @@ def test_a_signed_in_caller_on_an_optional_auth_route_is_limited_by_uid(client, 
 
 
 def test_each_app_counts_for_itself(app, client, signed_in, served, dependencies):
-    _statuses(client, "post", "/api/user/targets/preview", 30, json={}, headers=_as("user-a"))
+    _statuses(client, "post", "/api/user/targets/preview", 60, json={}, headers=_as("user-a"))
 
     second_app = create_app(
         {
@@ -209,7 +209,7 @@ def test_each_app_counts_for_itself(app, client, signed_in, served, dependencies
 
 
 def test_a_refreshed_token_is_the_same_user(client, signed_in, served):
-    for refresh in range(30):
+    for refresh in range(60):
         client.post("/api/user/targets/preview", json={}, headers=_as(f"user-a:{refresh}"))
 
     limited = client.post("/api/user/targets/preview", json={}, headers=_as("user-a:new-token"))
@@ -244,12 +244,12 @@ def test_requests_are_allowed_and_a_warning_logged_when_redis_is_down(
             client,
             "post",
             "/api/user/targets/preview",
-            31,
+            61,
             json={},
             headers=_as("user-a"),
         )
 
-    assert statuses == [200] * 31
+    assert statuses == [200] * 61
     assert any(
         record.levelno == logging.WARNING and "Rate limit store unavailable" in record.getMessage()
         for record in caplog.records

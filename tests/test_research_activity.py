@@ -297,13 +297,13 @@ def test_a_server_error_is_not_counted(client, engine, dependencies):
 
 def test_a_rate_limited_read_is_not_counted(client, engine):
     body = {"json": {"opponent": "OKC", "qualifiers": [CORNER_THREE]}}
-    for _ in range(30):
+    for _ in range(60):
         assert _call(client, "post", "/api/user/targets/preview", "u1", **body).status_code == 200
 
     limited = _call(client, "post", "/api/user/targets/preview", "u1", **body)
 
     assert limited.status_code == 429
-    assert _tally(engine) == [("u1", TODAY, 30)]
+    assert _tally(engine) == [("u1", TODAY, 60)]
 
 
 @pytest.mark.parametrize(

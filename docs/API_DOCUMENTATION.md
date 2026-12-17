@@ -287,7 +287,7 @@ reopens), and this body:
 
 | Endpoint | Limit |
 | --- | --- |
-| `POST /api/user/targets/preview` | 30/min per user |
+| `POST /api/user/targets/preview` | 60/min per user |
 | `GET /api/user/targets/<id>/backtest` | 60/min per user |
 | `POST /api/nl-query` | 30/min per user |
 | `GET /api/dfs/board` | 30/min per user |

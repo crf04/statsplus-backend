@@ -38,7 +38,7 @@ RATE_LIMITED_MESSAGE = "Too many requests. Try again in a few seconds."
 
 AUTHENTICATED_DEFAULT_LIMIT = "300/minute"
 UNAUTHENTICATED_LIMIT = "60/minute"
-TARGET_PREVIEW_LIMIT = "30/minute"
+TARGET_PREVIEW_LIMIT = "60/minute"
 TARGET_BACKTEST_LIMIT = "60/minute"
 NL_QUERY_LIMIT = "30/minute"
 DFS_BOARD_LIMIT = "30/minute"
