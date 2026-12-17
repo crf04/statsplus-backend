@@ -85,6 +85,7 @@ class ApplicationDependencies:
     usage_event_service: Any | None = None
     report_service: Any | None = None
     minutes_slate_service: Any | None = None
+    watchlist_service: Any | None = None
     on_off_service: Any | None = None
     rotation_repository: Any | None = None
     rotation_service: Any | None = None
@@ -232,6 +233,7 @@ def build_dependencies(
     from app.services.team_service import TeamService
     from app.services.usage_events import UsageEventService
     from app.services.user_service import UserService
+    from app.services.watchlist import WatchlistService
     from app.utils.cache_config import get_redis_client
     from app.utils.db import get_engine, is_demo_database_url
     from app.utils.rate_limit import build_storage
@@ -1027,6 +1029,13 @@ def build_dependencies(
         usage_event_service=UsageEventService(engine, recording=not demo_database),
         report_service=ReportService(engine),
         minutes_slate_service=MinutesSlateService(engine),
+        watchlist_service=WatchlistService(
+            engine,
+            athlete_catalog=athlete_catalog_service,
+            event_catalog=event_catalog_service,
+            injury_sources=injury_snapshot_repository,
+            settings=settings,
+        ),
         slate_board_service=slate_board_service,
     )
 

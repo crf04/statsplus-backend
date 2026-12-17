@@ -1,0 +1,666 @@
+"""A user's watched players and what changed for them since the last check (crf04/statsplus#558).
+
+The contract is crf04/statsplus ``docs/contracts/watchlist-changes.md``.  Every
+answer is read from stored data: the official injury reports the scheduled
+refresh appends to ``injury_source_snapshots`` (one row per distinct report),
+and the sportsbook line history in ``sportsbook_prop_quotes`` with what each
+book posts now in ``sportsbook_prop_latest``.
+
+Injury changes compare the report in force at ``since`` (the baseline) with
+the newest stored report.  Line changes compare each book cell's value at
+``since`` with its value now; only a change of the line number counts.  A pull
+writes no row, so a pulled line's pull time is unknown: the user's check row
+records the pulled lines each call saw, and the next call from that check
+leaves them out.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import Connection, Engine
+
+from app.domain.nba_teams import canonical_nba_team_abbreviation
+from app.domain.slate_time import slate_date_for_instant
+from app.domain.utc import assume_utc, parse_utc_iso
+from app.errors import InvalidInputError, ProviderUnavailableError
+from app.models.sportsbook_odds import SportsbookPropLatest, SportsbookPropQuote
+from app.models.user import User
+from app.models.watchlist import ChangesCheck, WatchedPlayer
+from app.services.athlete_resolver import CanonicalAthlete, catalog_athlete_matches
+from app.services.injury_listing import report_status, slate_events
+from app.services.matchup_injuries import INJURY_SOURCE, AthleteNameIndex
+from app.services.research_season import schedule_season
+from app.services.sportsbook_quotes import SPORTSBOOK_BOOKS
+
+WATCHLIST_LIMIT = 100
+DEFAULT_LOOKBACK = timedelta(hours=24)
+MAX_LOOKBACK = timedelta(hours=48)
+#: The report in force at ``since`` was last seen at most this long before it
+#: (the refresh pauses overnight).
+_REPORT_SEEN_SLACK = timedelta(hours=24)
+#: How long a pulled line stays in the check row once seen.
+_PULLED_MEMORY = timedelta(hours=72)
+
+#: A posted value: the line, then its Over and Under American prices.
+Value = tuple[float, int | None, int | None]
+#: One book's cell: game, player, market, book.
+Cell = tuple[str, int, str, str]
+
+
+def _iso_z(value: datetime) -> str:
+    return assume_utc(value).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse_date(value: Any, now: datetime) -> date:
+    if value is None:
+        return slate_date_for_instant(now)
+    text = str(value)
+    try:
+        parsed = date.fromisoformat(text)
+    except ValueError:
+        return _bad("date")
+    # ``fromisoformat`` also takes the basic ``20261217`` form; the contract is YYYY-MM-DD.
+    return parsed if parsed.isoformat() == text else _bad("date")
+
+
+def _parse_since(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    text = str(value)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00") if text.endswith("Z") else text)
+    except ValueError:
+        return _bad("since")
+    if parsed.tzinfo is None:
+        return _bad("since")
+    return parsed.astimezone(UTC)
+
+
+def _bad(parameter: str) -> Any:
+    messages = {
+        "date": "The changes date must be YYYY-MM-DD.",
+        "since": "The changes since must be an ISO 8601 timestamp with Z or an offset, not in the future.",
+        "players": "players must be a list of 1 to 100 player ids or names.",
+    }
+    raise InvalidInputError(messages[parameter], public_details={"parameters": [parameter]})
+
+
+def player_references(body: Any) -> list[int | str]:
+    """The body's ``players``: 1-100 integers or non-empty strings."""
+
+    players = body.get("players") if isinstance(body, Mapping) else None
+    if not isinstance(players, list) or not 1 <= len(players) <= WATCHLIST_LIMIT:
+        _bad("players")
+    for reference in players:
+        if isinstance(reference, bool) or not isinstance(reference, (int, str)):
+            _bad("players")
+        if isinstance(reference, str) and not reference.strip():
+            _bad("players")
+    return players
+
+
+@dataclass(frozen=True, slots=True)
+class _Resolved:
+    """A reference's player, or why it names none (``ambiguous``, ``not_found``)."""
+
+    status: str | None
+    player: dict[str, Any] | None
+    candidates: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _Listed:
+    """One player's row for one of the date's games on one report."""
+
+    player_id: int | None
+    name: str
+    team: str
+    game_id: str
+    status: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Report:
+    source_id: int
+    report_time: str
+    moment: datetime | None
+    rows: Mapping[tuple[str, str, int | str], _Listed]
+
+
+@dataclass(frozen=True, slots=True)
+class _Sighting:
+    at: datetime
+    value: Value
+
+
+def _athlete_json(athlete: CanonicalAthlete) -> dict[str, Any]:
+    return {"player_id": athlete.player_id, "name": athlete.display_name, "team": athlete.team_abbreviation}
+
+
+class WatchlistService:
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        athlete_catalog: Any | None,
+        event_catalog: Any | None,
+        injury_sources: Any | None,
+        settings: Any,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._engine = engine
+        self._athlete_catalog = athlete_catalog
+        self._event_catalog = event_catalog
+        self._injury_sources = injury_sources
+        self._settings = settings
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    # -- watchlist -----------------------------------------------------------
+
+    def watchlist(self, firebase_uid: str) -> dict[str, Any]:
+        now = assume_utc(self._clock())
+        with self._engine.connect() as connection:
+            rows = self._watched(connection, firebase_uid)
+        return self._listing(rows, self._teams(slate_date_for_instant(now)))
+
+    def add(self, firebase_uid: str, references: Sequence[int | str]) -> dict[str, Any]:
+        return self._edit(firebase_uid, references, adding=True)
+
+    def remove(self, firebase_uid: str, references: Sequence[int | str]) -> dict[str, Any]:
+        return self._edit(firebase_uid, references, adding=False)
+
+    def _edit(self, firebase_uid: str, references: Sequence[int | str], *, adding: bool) -> dict[str, Any]:
+        now = assume_utc(self._clock())
+        catalog = self._catalog(slate_date_for_instant(now))
+        resolved = [self._resolve(reference, catalog, adding=adding) for reference in references]
+        table = WatchedPlayer.__table__
+        results = []
+        with self._engine.begin() as connection:
+            # One writer per user at a time, so the limit holds under concurrent adds.
+            connection.execute(
+                select(User.__table__.c.firebase_uid)
+                .where(User.__table__.c.firebase_uid == firebase_uid)
+                .with_for_update()
+            )
+            watched = {row.player_id: row.name for row in self._watched(connection, firebase_uid)}
+            for reference, found in zip(references, resolved, strict=True):
+                status, player = found.status, found.player
+                if status is None and adding:
+                    if player["player_id"] in watched:
+                        status = "already_watched"
+                    elif len(watched) >= WATCHLIST_LIMIT:
+                        status = "limit_reached"
+                    else:
+                        connection.execute(
+                            table.insert().values(
+                                firebase_uid=firebase_uid,
+                                player_id=player["player_id"],
+                                name=player["name"],
+                                added_at=now,
+                            )
+                        )
+                        watched[player["player_id"]] = player["name"]
+                        status = "added"
+                elif status is None:
+                    if player["player_id"] in watched:
+                        connection.execute(
+                            delete(table).where(
+                                table.c.firebase_uid == firebase_uid,
+                                table.c.player_id == player["player_id"],
+                            )
+                        )
+                        if player["name"] is None:
+                            player = {**player, "name": watched[player["player_id"]]}
+                        del watched[player["player_id"]]
+                        status = "removed"
+                    elif player["name"] is None:
+                        status, player = "not_found", None
+                    else:
+                        status = "not_watched"
+                result: dict[str, Any] = {"input": reference, "status": status, "player": player}
+                if status == "ambiguous":
+                    result["candidates"] = list(found.candidates)
+                results.append(result)
+            rows = self._watched(connection, firebase_uid)
+        teams = {
+            athlete.player_id: athlete.team_abbreviation
+            for athlete in map(CanonicalAthlete.from_row, catalog)
+        }
+        return {"results": results, **self._listing(rows, teams)}
+
+    @staticmethod
+    def _resolve(reference: int | str, catalog: Sequence[Mapping[str, Any]], *, adding: bool) -> _Resolved:
+        wanted = str(reference).strip()
+        if wanted.isdigit():
+            matches = [CanonicalAthlete.from_row(row) for row in catalog if str(row["player_id"]) == wanted]
+            if not matches and not adding:
+                # Removal by id works for a player who has left the catalog.
+                return _Resolved(None, {"player_id": int(wanted), "name": None, "team": None})
+        else:
+            matches = list(catalog_athlete_matches(catalog, wanted))
+        if not matches:
+            return _Resolved("not_found", None)
+        if len(matches) > 1:
+            ordered = sorted(matches, key=lambda athlete: athlete.player_id)
+            return _Resolved("ambiguous", None, tuple(map(_athlete_json, ordered)))
+        return _Resolved(None, _athlete_json(matches[0]))
+
+    @staticmethod
+    def _watched(connection: Connection, firebase_uid: str) -> list[Any]:
+        table = WatchedPlayer.__table__
+        return connection.execute(
+            select(table.c.player_id, table.c.name, table.c.added_at)
+            .where(table.c.firebase_uid == firebase_uid)
+            .order_by(table.c.added_at, table.c.player_id)
+        ).all()
+
+    @staticmethod
+    def _listing(rows: Iterable[Any], teams: Mapping[int, str | None]) -> dict[str, Any]:
+        return {
+            "players": [
+                {
+                    "player_id": row.player_id,
+                    "name": row.name,
+                    "team": teams.get(row.player_id),
+                    "added_at": _iso_z(row.added_at),
+                }
+                for row in rows
+            ],
+            "limit": WATCHLIST_LIMIT,
+        }
+
+    def _season(self, on_date: date) -> str:
+        return schedule_season(self._settings, self._event_catalog, on_date)
+
+    def _catalog(self, on_date: date) -> list[Mapping[str, Any]]:
+        if self._athlete_catalog is None:
+            raise ProviderUnavailableError("The Athlete Catalog is not available. Please try again later.")
+        return list(self._athlete_catalog.get_catalog(self._season(on_date), active_only=False))
+
+    def _teams(self, on_date: date) -> dict[int, str | None]:
+        return {
+            athlete.player_id: athlete.team_abbreviation
+            for athlete in map(CanonicalAthlete.from_row, self._catalog(on_date))
+        }
+
+    # -- changes ---------------------------------------------------------------
+
+    def changes(self, firebase_uid: str, body: Any) -> dict[str, Any]:
+        if not isinstance(body, Mapping):
+            raise InvalidInputError(
+                "The changes body must be a JSON object.", public_details={"parameters": []}
+            )
+        now = assume_utc(self._clock())
+        slate_date = _parse_date(body.get("date"), now)
+        requested = _parse_since(body.get("since"))
+        if requested is not None and requested > now:
+            _bad("since")
+        if self._event_catalog is None:
+            raise ProviderUnavailableError("The NBA schedule is not available. Please try again later.")
+
+        with self._engine.connect() as connection:
+            watched = self._watched(connection, firebase_uid)
+            check = connection.execute(
+                select(ChangesCheck.__table__).where(ChangesCheck.__table__.c.firebase_uid == firebase_uid)
+            ).one_or_none()
+        if requested is not None:
+            since, since_from = requested, "request"
+        elif check is not None:
+            since, since_from = assume_utc(check.checked_at), "last_check"
+        else:
+            since, since_from = now - DEFAULT_LOOKBACK, "default"
+        clamped = since < now - MAX_LOOKBACK
+        since = max(since, now - MAX_LOOKBACK)
+        from_check = since_from == "last_check"
+
+        season = self._season(slate_date)
+        events = slate_events(self._event_catalog, self._settings, slate_date, season)
+        catalog = self._catalog(slate_date)
+        athletes = {athlete.player_id: athlete for athlete in map(CanonicalAthlete.from_row, catalog)}
+
+        sources = (
+            []
+            if self._injury_sources is None
+            else self._injury_sources.sources_seen_since(INJURY_SOURCE, since - _REPORT_SEEN_SLACK)
+        )
+        names = AthleteNameIndex(catalog)
+        reports = [_report(source_id, entries, events, names, athletes) for source_id, entries in sources]
+        stored_baseline = check.injury_source_id if from_check and not clamped and check is not None else None
+        injuries = _status_changes(reports, since, stored_baseline)
+
+        game_of_team = {
+            team: str(event["nba_game_id"]) for event in events for team in _event_tricodes(event)
+        }
+        watched_games = {
+            row.player_id: (team, game_of_team[team])
+            for row in watched
+            for team in (
+                canonical_nba_team_abbreviation(
+                    getattr(athletes.get(row.player_id), "team_abbreviation", None)
+                ),
+            )
+            if team in game_of_team
+        }
+        remembered = _remembered_pulls(check, now)
+        with self._engine.connect() as connection:
+            line_items, pulled_now = _line_changes(
+                connection,
+                {game for _team, game in watched_games.values()},
+                set(watched_games),
+                since,
+                skip=remembered if from_check else {},
+            )
+
+        players = []
+        for row in watched:
+            if row.player_id not in watched_games:
+                continue
+            team, game_id = watched_games[row.player_id]
+            own = [
+                item for item in injuries if item["player_id"] == row.player_id and item["game_id"] == game_id
+            ]
+            teammates = sorted(
+                (
+                    item
+                    for item in injuries
+                    if item["game_id"] == game_id
+                    and item["team"] == team
+                    and item["player_id"] != row.player_id
+                ),
+                key=lambda item: (item["team"], item["name"]),
+            )
+            lines = line_items.get(row.player_id, [])
+            if own or teammates or lines:
+                players.append(
+                    {
+                        "player_id": row.player_id,
+                        "name": athletes[row.player_id].display_name,
+                        "team": team,
+                        "game_id": game_id,
+                        "injury": own[0] if own else None,
+                        "teammates": teammates,
+                        "lines": lines,
+                    }
+                )
+        order = {str(event["nba_game_id"]): index for index, event in enumerate(events)}
+        everyone = (
+            []
+            if watched
+            else sorted(injuries, key=lambda item: (order[item["game_id"]], item["team"], item["name"]))
+        )
+
+        newest_source = max((source_id for source_id, _entries in sources), default=None)
+        self._record_check(
+            firebase_uid,
+            now,
+            newest_source
+            if newest_source is not None
+            else (None if check is None else check.injury_source_id),
+            remembered | pulled_now,
+        )
+        return {
+            "date": slate_date.isoformat(),
+            "since": _iso_z(since),
+            "since_from": since_from,
+            "checked_at": _iso_z(now),
+            "watchlist_size": len(watched),
+            "changed": bool(players or everyone),
+            "players": players,
+            "injuries": everyone,
+        }
+
+    def _record_check(
+        self, firebase_uid: str, now: datetime, source_id: int | None, pulled: Mapping[str, str]
+    ) -> None:
+        table = ChangesCheck.__table__
+        values = {
+            "checked_at": now,
+            "injury_source_id": source_id,
+            "pulled_lines": json.dumps(sorted(pulled.items()), separators=(",", ":")),
+        }
+        with self._engine.begin() as connection:
+            dialect_insert = postgresql_insert if connection.dialect.name == "postgresql" else sqlite_insert
+            statement = dialect_insert(table).values(firebase_uid=firebase_uid, **values)
+            connection.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[table.c.firebase_uid],
+                    set_={name: statement.excluded[name] for name in values},
+                )
+            )
+
+
+# -- injury reports ----------------------------------------------------------------
+
+
+def _event_tricodes(event: Mapping[str, Any]) -> tuple[str, str]:
+    return (
+        canonical_nba_team_abbreviation(event["away_team"]["tricode"]),
+        canonical_nba_team_abbreviation(event["home_team"]["tricode"]),
+    )
+
+
+def _report_moment(report_time: str) -> datetime | None:
+    try:
+        return assume_utc(datetime.fromisoformat(report_time))
+    except ValueError:
+        return None
+
+
+def _report(
+    source_id: int,
+    entries: Sequence[Mapping[str, Any]],
+    events: Sequence[Mapping[str, Any]],
+    names: AthleteNameIndex,
+    athletes: Mapping[int, CanonicalAthlete],
+) -> _Report:
+    """One stored report's rows for the date's games, keyed by game, team and player."""
+
+    games = {}
+    for event in events:
+        away, home = _event_tricodes(event)
+        game_date = slate_date_for_instant(parse_utc_iso(str(event["scheduled_at"]))).isoformat()
+        games[(game_date, f"{away}@{home}")] = (str(event["nba_game_id"]), {away, home})
+    rows: dict[tuple[str, str, int | str], _Listed] = {}
+    for entry in entries:
+        away, _, home = str(entry.get("matchup") or "").partition("@")
+        matchup = f"{canonical_nba_team_abbreviation(away)}@{canonical_nba_team_abbreviation(home)}"
+        game = games.get((str(entry.get("game_date") or ""), matchup))
+        team = canonical_nba_team_abbreviation(entry.get("source_team_tricode"))
+        if game is None or team not in game[1]:
+            continue
+        printed = str(entry.get("source_player_name") or "")
+        player_id = names.resolve(printed, team)
+        athlete = None if player_id is None else athletes.get(int(player_id))
+        listed = _Listed(
+            player_id=None if player_id is None else int(player_id),
+            name=printed if athlete is None else athlete.display_name,
+            team=team,
+            game_id=game[0],
+            status=report_status(entry),
+            reason=str(entry.get("reason") or ""),
+        )
+        rows[(game[0], team, listed.player_id if listed.player_id is not None else printed)] = listed
+    report_time = max((str(entry.get("report_time") or "") for entry in entries), default="")
+    return _Report(source_id, report_time, _report_moment(report_time) if report_time else None, rows)
+
+
+def _status_changes(
+    reports: Sequence[_Report], since: datetime, stored_baseline: int | None
+) -> list[dict[str, Any]]:
+    """Each status that differs between the report in force at ``since`` and the newest report."""
+
+    ids = [report.source_id for report in reports]
+    if stored_baseline in ids:
+        start = ids.index(stored_baseline)
+    else:
+        start = max(
+            (
+                index
+                for index, report in enumerate(reports)
+                if report.moment is None or report.moment <= since
+            ),
+            default=None,
+        )
+    baseline = {} if start is None else reports[start].rows
+    later = reports if start is None else reports[start + 1 :]
+    current = dict(baseline)
+    changed_on: dict[Any, _Report] = {}
+    for report in later:
+        for key in current.keys() | report.rows.keys():
+            before, after = current.get(key), report.rows.get(key)
+            if (before and before.status) != (after and after.status):
+                changed_on[key] = report
+        current = dict(report.rows)
+    items = []
+    for key in baseline.keys() | current.keys():
+        old, new = baseline.get(key), current.get(key)
+        if (old and old.status) == (new and new.status):
+            continue
+        listed = new or old
+        items.append(
+            {
+                "player_id": listed.player_id,
+                "name": listed.name,
+                "team": listed.team,
+                "game_id": listed.game_id,
+                "old_status": None if old is None else old.status,
+                "new_status": None if new is None else new.status,
+                "reason": listed.reason,
+                "report_time": changed_on[key].report_time,
+            }
+        )
+    return items
+
+
+# -- lines ----------------------------------------------------------------------------
+
+
+def _remembered_pulls(check: Any, now: datetime) -> dict[str, str]:
+    """The pulled lines the previous check saw, keyed by cell and last value time, still in memory."""
+
+    if check is None:
+        return {}
+    cutoff = _iso_z(now - _PULLED_MEMORY)
+    return {key: seen for key, seen in json.loads(check.pulled_lines) if seen >= cutoff}
+
+
+def _cell_key(cell: Cell, seen_at: str) -> str:
+    game_id, player_id, market, book = cell
+    return f"{book}|{game_id}|{player_id}|{market}|{seen_at}"
+
+
+def _runs(sightings: Sequence[_Sighting]) -> list[_Sighting]:
+    """Each value with the time it was first stored; equal neighbours merge."""
+
+    runs: list[_Sighting] = []
+    for sighting in sightings:
+        if not runs or runs[-1].value != sighting.value:
+            runs.append(sighting)
+    return runs
+
+
+def _value(run: _Sighting) -> dict[str, Any]:
+    line, over, under = run.value
+    return {"line": line, "over": over, "under": under, "seen_at": _iso_z(run.at)}
+
+
+def _line_changes(
+    connection: Connection,
+    game_ids: set[str],
+    player_ids: set[int],
+    since: datetime,
+    *,
+    skip: Mapping[str, str],
+) -> tuple[dict[int, list[dict[str, Any]]], dict[str, str]]:
+    """Each watched player's posted, moved and pulled sportsbook lines since ``since``, and every pulled cell seen."""
+
+    if not game_ids or not player_ids:
+        return {}, {}
+    quote = SportsbookPropQuote.__table__
+    latest = SportsbookPropLatest.__table__
+    books = sorted(SPORTSBOOK_BOOKS)
+    history = connection.execute(
+        select(
+            quote.c.canonical_game_id,
+            quote.c.canonical_player_id,
+            quote.c.market_category,
+            quote.c.book,
+            quote.c.line,
+            quote.c.over_price,
+            quote.c.under_price,
+            quote.c.observed_at,
+        )
+        .where(
+            quote.c.canonical_game_id.in_(sorted(game_ids)),
+            quote.c.canonical_player_id.in_(sorted(player_ids)),
+            quote.c.book.in_(books),
+        )
+        .order_by(quote.c.observed_at, quote.c.quote_id)
+    ).all()
+    posted = {
+        (str(row.canonical_game_id), int(row.canonical_player_id), str(row.market_category), str(row.book))
+        for row in connection.execute(
+            select(
+                latest.c.canonical_game_id,
+                latest.c.canonical_player_id,
+                latest.c.market_category,
+                latest.c.book,
+            ).where(
+                latest.c.canonical_game_id.in_(sorted(game_ids)),
+                latest.c.canonical_player_id.in_(sorted(player_ids)),
+                latest.c.book.in_(books),
+            )
+        )
+    }
+    cells: dict[Cell, list[_Sighting]] = {}
+    for row in history:
+        cell = (
+            str(row.canonical_game_id),
+            int(row.canonical_player_id),
+            str(row.market_category),
+            str(row.book),
+        )
+        cells.setdefault(cell, []).append(
+            _Sighting(assume_utc(row.observed_at), (float(row.line), row.over_price, row.under_price))
+        )
+    items: dict[int, list[dict[str, Any]]] = {}
+    pulled_seen: dict[str, str] = {}
+    kinds = {"posted": 0, "moved": 1, "pulled": 2}
+    for cell, sightings in cells.items():
+        runs = _runs(sightings)
+        at_since = next((run for run in reversed(runs) if run.at <= since), None)
+        changed_after = any(run.at > since for run in runs)
+        last = runs[-1]
+        if cell in posted:
+            if at_since is None and changed_after:
+                kind, old, new = "posted", None, _value(last)
+            elif at_since is not None and at_since.value[0] != last.value[0]:
+                kind, old, new = "moved", _value(at_since), _value(last)
+            else:
+                continue
+        else:
+            seen_at = _iso_z(last.at)
+            key = _cell_key(cell, seen_at)
+            pulled_seen[key] = seen_at
+            if key in skip:
+                continue
+            kind, old, new = "pulled", _value(last), None
+        game_id, player_id, market, book = cell
+        items.setdefault(player_id, []).append(
+            {"kind": kind, "game_id": game_id, "market": market, "book": book, "old": old, "new": new}
+        )
+    for entries in items.values():
+        entries.sort(key=lambda item: (item["market"], item["book"], kinds[item["kind"]]))
+    return items, pulled_seen
+
+
+__all__ = ["WATCHLIST_LIMIT", "WatchlistService", "player_references"]
