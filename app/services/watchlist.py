@@ -11,7 +11,7 @@ the newest stored report.  Line changes compare each book cell's value at
 ``since`` with its value now; only a change of the line number counts.  A pull
 writes no row, so a pulled line's pull time is unknown: the user's check row
 records the pulled lines each call saw, and the next call from that check
-leaves them out.
+leaves them out, and counts a pulled line it saw as having no value then.
 """
 
 from __future__ import annotations
@@ -46,6 +46,9 @@ MAX_LOOKBACK = timedelta(hours=48)
 #: The report in force at ``since`` was last seen at most this long before it
 #: (the refresh pauses overnight).
 _REPORT_SEEN_SLACK = timedelta(hours=24)
+#: The check row's ``injury_source_id`` when that call had no report stored:
+#: the next call compares against "not listed", not the header-time fallback.
+_NO_REPORT = 0
 #: How long a pulled line stays in the check row once seen.
 _PULLED_MEMORY = timedelta(hours=72)
 
@@ -140,6 +143,7 @@ class _Report:
 class _Sighting:
     at: datetime
     value: Value
+    closing: bool = False
 
 
 def _athlete_json(athlete: CanonicalAthlete) -> dict[str, Any]:
@@ -404,7 +408,7 @@ class WatchlistService:
             now,
             newest_source
             if newest_source is not None
-            else (None if check is None else check.injury_source_id),
+            else (check.injury_source_id if check is not None else None) or _NO_REPORT,
             remembered | pulled_now,
         )
         return {
@@ -434,6 +438,8 @@ class WatchlistService:
                 statement.on_conflict_do_update(
                     index_elements=[table.c.firebase_uid],
                     set_={name: statement.excluded[name] for name in values},
+                    # A slower call that started earlier never moves the cursor back.
+                    where=table.c.checked_at < statement.excluded.checked_at,
                 )
             )
 
@@ -499,7 +505,9 @@ def _status_changes(
     """Each status that differs between the report in force at ``since`` and the newest report."""
 
     ids = [report.source_id for report in reports]
-    if stored_baseline in ids:
+    if stored_baseline == _NO_REPORT:
+        start = None
+    elif stored_baseline in ids:
         start = ids.index(stored_baseline)
     else:
         start = max(
@@ -534,7 +542,7 @@ def _status_changes(
                 "game_id": listed.game_id,
                 "old_status": None if old is None else old.status,
                 "new_status": None if new is None else new.status,
-                "reason": listed.reason,
+                "reason": old.reason if new is None else changed_on[key].rows[key].reason,
                 "report_time": changed_on[key].report_time,
             }
         )
@@ -559,11 +567,15 @@ def _cell_key(cell: Cell, seen_at: str) -> str:
 
 
 def _runs(sightings: Sequence[_Sighting]) -> list[_Sighting]:
-    """Each value with the time it was first stored; equal neighbours merge."""
+    """Each value with the time it was first stored.
+
+    An equal neighbour merges only as a closing row; otherwise it is a re-post
+    after a pull, a new run.
+    """
 
     runs: list[_Sighting] = []
     for sighting in sightings:
-        if not runs or runs[-1].value != sighting.value:
+        if not runs or runs[-1].value != sighting.value or not sighting.closing:
             runs.append(sighting)
     return runs
 
@@ -598,6 +610,7 @@ def _line_changes(
             quote.c.over_price,
             quote.c.under_price,
             quote.c.observed_at,
+            quote.c.is_closing,
         )
         .where(
             quote.c.canonical_game_id.in_(sorted(game_ids)),
@@ -630,7 +643,11 @@ def _line_changes(
             str(row.book),
         )
         cells.setdefault(cell, []).append(
-            _Sighting(assume_utc(row.observed_at), (float(row.line), row.over_price, row.under_price))
+            _Sighting(
+                assume_utc(row.observed_at),
+                (float(row.line), row.over_price, row.under_price),
+                bool(row.is_closing),
+            )
         )
     items: dict[int, list[dict[str, Any]]] = {}
     pulled_seen: dict[str, str] = {}
@@ -638,6 +655,9 @@ def _line_changes(
     for cell, sightings in cells.items():
         runs = _runs(sightings)
         at_since = next((run for run in reversed(runs) if run.at <= since), None)
+        if at_since is not None and _cell_key(cell, _iso_z(at_since.at)) in skip:
+            # A check already saw that value pulled, and nothing was stored until ``since``.
+            at_since = None
         changed_after = any(run.at > since for run in runs)
         last = runs[-1]
         if cell in posted:

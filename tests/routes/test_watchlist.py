@@ -10,6 +10,7 @@ replaced.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from threading import Event, Thread
 
 import pytest
 from sqlalchemy import create_engine, insert
@@ -119,7 +120,15 @@ def headers(engine, clock, reports, dependencies, authenticate):
     return authenticate(claims={"uid": "u"})
 
 
-def _row(name, team, status, report_time, matchup="BOS@NYK", reason="Injury/Illness - Left Knee; Soreness"):
+def _row(
+    name,
+    team,
+    status,
+    report_time,
+    matchup="BOS@NYK",
+    reason="Injury/Illness - Left Knee; Soreness",
+    game_date="2026-12-17",
+):
     return {
         "entry_id": f"nba_official:{name}",
         "source_player_id": name,
@@ -129,7 +138,7 @@ def _row(name, team, status, report_time, matchup="BOS@NYK", reason="Injury/Illn
         "raw_status": status,
         "reason": reason,
         "source_url": "https://ak-static.cms.nba.com/referee/injury/Injury-Report.pdf",
-        "game_date": "2026-12-17",
+        "game_date": game_date,
         "matchup": matchup,
         "report_time": report_time,
     }
@@ -328,6 +337,21 @@ def test_unwatch_is_idempotent_and_removes_by_id_outside_the_catalog(client, hea
     ]
 
 
+def test_each_user_sees_and_edits_only_their_own_watchlist(client, engine, headers, authenticate):
+    with engine.begin() as connection:
+        connection.execute(insert(User.__table__).values(firebase_uid="v", email="v@example.com"))
+    _watch(client, headers, TATUM)
+    other = authenticate(claims={"uid": "v"})
+    _watch(client, other, BRUNSON)
+    other_list = client.get("/api/user/watchlist", headers=other).get_json()
+    own = authenticate(claims={"uid": "u"})
+    removed = client.post("/api/user/watchlist/remove", json={"players": [BRUNSON]}, headers=own).get_json()
+
+    assert [player["player_id"] for player in other_list["players"]] == [BRUNSON]
+    assert removed["results"][0]["status"] == "not_watched"
+    assert [player["player_id"] for player in removed["players"]] == [TATUM]
+
+
 def test_the_watchlist_holds_at_most_100_players(client, headers):
     full = _watch(client, headers, *(9000 + index for index in range(100)))
     over = _watch(client, headers, 9100, TATUM)
@@ -468,6 +492,110 @@ def test_a_report_published_before_the_check_but_stored_after_it_still_appears(
         "new_status": "Doubtful",
         "report_time": "2026-12-17T16:30:00-05:00",
     }
+
+
+def test_a_report_stored_after_a_check_that_had_no_report_appears(client, headers, clock, reports):
+    _watch(client, headers, TATUM)
+    first = _changes(client, headers)
+    # Published at 4:30 pm ET, before the 4:40 pm check; stored a minute after it.
+    _report(reports, NOW + timedelta(minutes=1), "2026-12-17T16:30:00-05:00", ("Jayson Tatum", "BOS", "Out"))
+    clock.now = NOW + timedelta(minutes=2)
+
+    assert first.get_json()["changed"] is False
+    assert _changes(client, headers).get_json()["players"][0]["injury"] == {
+        **TATUM_OUT,
+        "old_status": None,
+        "report_time": "2026-12-17T16:30:00-05:00",
+    }
+
+
+def test_the_reason_comes_from_the_report_where_the_status_changed(client, headers, reports):
+    _watch(client, headers, TATUM)
+    for minutes, report_time, status, reason in [
+        (-120, "2026-12-17T14:40:00-05:00", "Questionable", "initial"),
+        (-60, "2026-12-17T15:40:00-05:00", "Out", "transition"),
+        (-30, "2026-12-17T16:10:00-05:00", "Out", "revised"),
+    ]:
+        _report(
+            reports,
+            NOW + timedelta(minutes=minutes),
+            report_time,
+            ("Jayson Tatum", "BOS", status, "BOS@NYK", reason),
+        )
+
+    assert _changes(client, headers).get_json()["players"][0]["injury"] == {
+        **TATUM_OUT,
+        "old_status": None,
+        "reason": "transition",
+        "report_time": "2026-12-17T15:40:00-05:00",
+    }
+
+
+def test_a_report_for_another_meeting_of_the_same_teams_is_not_a_change(client, headers, reports):
+    _watch(client, headers, TATUM)
+    _report(
+        reports,
+        NOW - timedelta(hours=1),
+        "2026-12-17T15:40:00-05:00",
+        ("Jayson Tatum", "BOS", "Out", "BOS@NYK", "Injury/Illness - Left Knee; Soreness", "2026-12-15"),
+    )
+
+    assert _changes(client, headers).get_json()["changed"] is False
+
+
+def test_an_older_check_finishing_last_does_not_move_the_cursor_back(client, headers, clock, engine, reports):
+    """The reviewer's race: A reads the reports, B checks and finishes, then A finishes."""
+
+    _watch(client, headers, TATUM)
+    _report(
+        reports,
+        NOW - timedelta(hours=2),
+        "2026-12-17T14:40:00-05:00",
+        ("Jayson Tatum", "BOS", "Questionable"),
+    )
+    _changes(client, headers)
+    _report(reports, NOW + timedelta(minutes=1), "2026-12-17T16:41:00-05:00", ("Jayson Tatum", "BOS", "Out"))
+
+    read, release = Event(), Event()
+    service = WatchlistService(
+        engine,
+        athlete_catalog=AthleteCatalog(),
+        event_catalog=Events(),
+        injury_sources=PausingReports(engine, read, release),
+        settings=RuntimeSettings(environment="testing"),
+        clock=lambda: NOW + timedelta(minutes=2),
+    )
+    slow = []
+    call_a = Thread(target=lambda: slow.append(service.changes("u", {})))
+    call_a.start()
+    assert read.wait(10)
+    _report(
+        reports, NOW + timedelta(minutes=3), "2026-12-17T16:43:00-05:00", ("Jayson Tatum", "BOS", "Available")
+    )
+    clock.now = NOW + timedelta(minutes=4)
+    call_b = _changes(client, headers).get_json()
+    release.set()
+    call_a.join(10)
+    clock.now = NOW + timedelta(minutes=5)
+    call_c = _changes(client, headers).get_json()
+
+    assert slow[0]["players"][0]["injury"]["new_status"] == "Out"
+    assert call_b["players"][0]["injury"]["new_status"] == "Available"
+    assert (call_c["since"], call_c["changed"]) == ("2026-12-17T21:44:00Z", False)
+
+
+class PausingReports(InjurySnapshotRepository):
+    """Reads the reports, then holds the call until ``release``."""
+
+    def __init__(self, engine, read, release):
+        super().__init__(engine)
+        self._read, self._release = read, release
+
+    def sources_seen_since(self, *args, **kwargs):
+        sources = super().sources_seen_since(*args, **kwargs)
+        self._read.set()
+        assert self._release.wait(10)
+        return sources
 
 
 def test_since_overrides_the_stored_check(client, headers, three_reports):
@@ -636,6 +764,28 @@ def test_a_line_moved_after_the_check_appears_in_the_next_one(client, headers, c
             "new": {"line": 25.5, "over": -110, "under": -110, "seen_at": "2026-12-17T21:50:00Z"},
         }
     ]
+
+
+def test_a_line_reposted_after_a_pull_the_check_saw_is_posted_and_its_next_pull_appears(
+    client, headers, clock, engine
+):
+    _watch(client, headers, TATUM)
+    _poll(engine, NOW - timedelta(hours=2), PTS_OPEN)
+    _poll(engine, NOW - timedelta(hours=1))
+    first = _changes(client, headers).get_json()
+    _poll(engine, NOW + timedelta(minutes=1), PTS_OPEN)
+    clock.now = NOW + timedelta(minutes=2)
+    reposted = _changes(client, headers).get_json()
+    _poll(engine, NOW + timedelta(minutes=3))
+    clock.now = NOW + timedelta(minutes=4)
+    pulled_again = _changes(client, headers).get_json()
+
+    pts = {"kind": "pulled", "game_id": BOS_NYK, "market": "PTS", "book": "draftkings"}
+    first_value = {"line": 27.5, "over": -115, "under": -105, "seen_at": "2026-12-17T19:40:00Z"}
+    reposted_value = {**first_value, "seen_at": "2026-12-17T21:41:00Z"}
+    assert first["players"][0]["lines"] == [{**pts, "old": first_value, "new": None}]
+    assert reposted["players"][0]["lines"] == [{**pts, "kind": "posted", "old": None, "new": reposted_value}]
+    assert pulled_again["players"][0]["lines"] == [{**pts, "old": reposted_value, "new": None}]
 
 
 # --- changes: since and errors ----------------------------------------------------------

@@ -5,10 +5,13 @@ row upserts so the next call starts from it."""
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import timedelta
+from threading import Barrier, BrokenBarrierError, local
 
 import pytest
-from sqlalchemy import create_engine, insert, inspect, text
+from sqlalchemy import create_engine, event, insert, inspect, text
 
 from app.config.settings import RuntimeSettings
 from app.migrations import run_migrations
@@ -18,9 +21,12 @@ from app.services.watchlist import WatchlistService
 from tests.routes.test_watchlist import (
     AFTERNOON,
     BROWN,
+    BRUNSON,
     EVE,
+    LEBRON,
     MORNING,
     NOW,
+    REAVES,
     TATUM,
     AthleteCatalog,
     Clock,
@@ -70,6 +76,35 @@ def test_migration_091_reruns_and_the_watchlist_holds_100_on_postgres(engine):
     assert [result["status"] for result in over["results"]] == ["limit_reached"]
     assert [result["status"] for result in removed["results"]] == ["removed", "not_watched"]
     assert len(service.watchlist("u")["players"]) == 99
+
+
+def test_two_concurrent_adds_never_pass_100_on_postgres(engine):
+    """Each add's first watchlist read waits for the other's, so without the
+    per-user lock both would count an empty watchlist and store 106."""
+
+    both_read, per_thread = Barrier(2, timeout=3), local()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def meet(conn, cursor, statement, parameters, context, executemany):
+        reads_watchlist = statement.lstrip().startswith("SELECT") and "FROM user_watchlist" in statement
+        if reads_watchlist and not getattr(per_thread, "met", False):
+            per_thread.met = True
+            # Broken when the lock held the other add back; it reads after this one commits.
+            with suppress(BrokenBarrierError):
+                both_read.wait()
+
+    service = _service(engine, Clock())
+    batches = [
+        [9000 + index for index in range(60)],
+        [9060 + index for index in range(41)] + [TATUM, BROWN, BRUNSON, LEBRON, REAVES],
+    ]
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda batch: service.add("u", batch), batches))
+    event.remove(engine, "before_cursor_execute", meet)
+
+    statuses = [row["status"] for result in results for row in result["results"]]
+    assert len(service.watchlist("u")["players"]) == 100
+    assert (statuses.count("added"), statuses.count("limit_reached")) == (100, 6)
 
 
 def test_the_check_row_upserts_and_the_next_call_starts_from_it_on_postgres(engine):
