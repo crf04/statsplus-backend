@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from nba_api.stats.static import teams as nba_teams
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config.settings import RuntimeSettings, get_runtime_settings
 from app.domain.freshness import (
@@ -31,7 +33,9 @@ from app.errors import (
     InvalidInputError,
     ProviderUnavailableError,
     ResourceNotFoundError,
+    raise_if_query_timeout,
 )
+from app.services.injury_listing import InjuredPlayer
 from app.services.matchup_injuries import MatchupInjuryResult
 from app.services.player_pool import PlayerPool, PoolRosterReader, RosterPlayer
 from app.services.research_season import (
@@ -52,6 +56,8 @@ from app.services.slate_neighbors import EventCounts, neighbouring_game_dates
 
 EASTERN = ZoneInfo("America/New_York")
 
+logger = logging.getLogger(__name__)
+
 
 class StoredInjuryOverrideReader(Protocol):
     def get_stored_injuries_many(
@@ -69,6 +75,18 @@ class InjuryCountReader(Protocol):
     ) -> Mapping[str, Mapping[str, int] | None]: ...
 
 
+class InjuredPlayerReader(Protocol):
+    def injured_players(
+        self, events: Sequence[Mapping[str, Any]], season: str
+    ) -> Mapping[str, Mapping[str, Sequence[InjuredPlayer]] | None]: ...
+
+
+class PostedPlayerReader(Protocol):
+    def posted_player_counts(
+        self, events: Sequence[Mapping[str, Any]], season: str
+    ) -> Mapping[tuple[str, str], int]: ...
+
+
 class SlateService:
     """Shape one ET Slate Date from persisted schedule facts."""
 
@@ -82,6 +100,8 @@ class SlateService:
         player_pool: PoolRosterReader | None = None,
         injuries: StoredInjuryOverrideReader | None = None,
         injury_counts: InjuryCountReader | None = None,
+        injured_players: InjuredPlayerReader | None = None,
+        posted_players: PostedPlayerReader | None = None,
         publication_reader: Any | None = None,
         matchup_snapshot: Callable[[Any], tuple[str, Any]] | None = None,
     ) -> None:
@@ -91,6 +111,8 @@ class SlateService:
         self.player_pool = player_pool
         self.injuries = injuries
         self.injury_counts = injury_counts
+        self.injured_players = injured_players
+        self.posted_players = posted_players
         # ``matchup_snapshot(reader)`` captures what the games' Matchups read,
         # whose trailing families the Slate lists; a ``season_scoped`` copy
         # reads them in its selection.
@@ -115,6 +137,7 @@ class SlateService:
         season: str | None = None,
         neighbours: bool = True,
         player_pool: PoolRosterReader | None = None,
+        team_columns: bool = False,
     ) -> dict[str, Any]:
         """One ET Slate Date; ``fallback`` is the shared previous-game-day rule.
 
@@ -124,10 +147,14 @@ class SlateService:
         ``previous_game_date`` and ``next_game_date`` unread (``None``), for a
         caller that never shows them.  ``player_pool`` reads the pool in place
         of the service's own, for a caller that keeps that read.
+        ``team_columns`` adds each team's ``posted_player_count`` and
+        ``injured`` (the home ticker's), which the other callers never read.
         """
 
         return read_slate(
-            lambda day: self._slate_for(day, season, neighbours=neighbours, player_pool=player_pool),
+            lambda day: self._slate_for(
+                day, season, neighbours=neighbours, player_pool=player_pool, team_columns=team_columns
+            ),
             requested_date,
             fallback,
         )
@@ -139,6 +166,7 @@ class SlateService:
         *,
         neighbours: bool = True,
         player_pool: PoolRosterReader | None = None,
+        team_columns: bool = False,
     ) -> dict[str, Any]:
         slate_date = self._parse_slate_date(requested_date)
         if self.event_catalog is None:
@@ -192,6 +220,8 @@ class SlateService:
             counts_by_game = self.injury_counts.status_counts(selected_events, season)
             for game in games:
                 game["injury_counts"] = counts_by_game.get(game["game_id"])
+        if team_columns and games:
+            self._add_team_columns(games, selected_events, season)
 
         pool_freshness = PlayerPool.unavailable_freshness()
         injury_freshness = UNAVAILABLE_SOURCE
@@ -282,6 +312,53 @@ class SlateService:
                 else []
             ),
         }
+
+    def _add_team_columns(
+        self, games: Sequence[dict[str, Any]], events: Sequence[Mapping[str, Any]], season: str
+    ) -> None:
+        """Each team's posted players and injured players.
+
+        Counts are ``null`` when nobody on the Slate Date has a posted line (the
+        board is not up yet), else a number, ``0`` included.  ``injured`` is
+        ``null`` for a game with no stored report.
+
+        Each column is optional: a database failure reading it leaves that
+        column ``null`` and the Slate still answers.  A statement timeout stays
+        the public 503.
+        """
+
+        def optional(column: str, read: Callable[[], Any]) -> Any:
+            try:
+                return read()
+            except SQLAlchemyError as error:
+                raise_if_query_timeout(error)
+                logger.warning("slate %s unreadable season=%s: %s", column, season, error)
+                return None
+
+        posted = (
+            None
+            if self.posted_players is None
+            else optional(
+                "posted_player_count", lambda: self.posted_players.posted_player_counts(events, season)
+            )
+        )
+        injured = (
+            None
+            if self.injured_players is None
+            else optional("injured", lambda: self.injured_players.injured_players(events, season))
+        ) or {}
+        for game in games:
+            by_team = injured.get(game["game_id"])
+            for side in ("away_team", "home_team"):
+                team = game[side]
+                team["posted_player_count"] = (
+                    posted.get((game["game_id"], team["tricode"]), 0) if posted else None
+                )
+                team["injured"] = (
+                    None
+                    if by_team is None
+                    else [player.wire() for player in by_team.get(team["tricode"], ())]
+                )
 
     def game_slate_date(self, game_id: str) -> str:
         """The ET Slate Date (``YYYY-MM-DD``) of one stored game.

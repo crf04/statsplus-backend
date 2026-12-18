@@ -16,6 +16,7 @@ from app.errors import ProviderUnavailableError
 from app.migrations import run_migrations
 from app.providers.nba_injury_report import InjuryEntryEvidence, InjuryProviderSnapshot
 from app.services.injury_listing import StoredInjuryListing
+from app.services.injury_minutes import InjuryMinutes, SeasonMinutes
 from app.services.injury_refresh import InjuryReportRefreshService
 from app.services.injury_snapshot_repository import InjurySnapshotRepository
 from app.services.matchup_injuries import MatchupInjuryService
@@ -66,11 +67,14 @@ class Events(NoNeighbourEvents):
 
 
 class AthleteCatalog:
-    def get_catalog(self, season, *, active_only=False):
-        return [
+    def __init__(self, rows=None):
+        self.rows = rows or [
             {"player_id": 2544, "display_name": "LeBron James", "team_abbreviation": "LAL"},
             {"player_id": 1628369, "display_name": "Jayson Tatum", "team_abbreviation": "BOS"},
         ]
+
+    def get_catalog(self, season, *, active_only=False, player_ids=None):
+        return [row for row in self.rows if player_ids is None or row["player_id"] in player_ids]
 
 
 def _entry(
@@ -128,7 +132,9 @@ REPORT_ONE = [
 class World:
     """One migrated database plus the services that read and write it."""
 
-    def __init__(self, tmp_path, dependencies, enabled=True, games=None, entries=None):
+    def __init__(
+        self, tmp_path, dependencies, enabled=True, games=None, entries=None, catalog=None, minutes=None
+    ):
         self.now = AFTERNOON
         self.engine = create_engine(f"sqlite:///{tmp_path / 'injuries.sqlite3'}")
         run_migrations(self.engine)
@@ -142,7 +148,7 @@ class World:
         injuries = MatchupInjuryService(
             provider=self.provider,
             snapshot_repository=repository,
-            athlete_catalog=AthleteCatalog(),
+            athlete_catalog=AthleteCatalog(catalog),
             enabled=enabled,
             clock=lambda: self.now,
         )
@@ -152,6 +158,8 @@ class World:
             settings=settings,
             enabled=enabled,
             clock=lambda: self.now,
+            minutes=minutes,
+            athlete_catalog=AthleteCatalog(catalog),
         )
         self.refresh = InjuryReportRefreshService(
             injuries=injuries,
@@ -165,6 +173,7 @@ class World:
             settings=settings,
             clock=lambda: self.now,
             injury_counts=listing,
+            injured_players=listing,
         )
 
     def advance(self, minutes):
@@ -406,6 +415,165 @@ def test_slate_counts_are_null_before_any_report_is_stored(client, world):
     games = client.get("/api/games/slate?date=2026-01-15").get_json()["games"]
 
     assert [game["injury_counts"] for game in games] == [None, None]
+
+
+class SeasonMinutesReader:
+    """The minutes-service interface: two seasons' regular-season averages per player."""
+
+    def __init__(self, current, prior):
+        self.current = current
+        self.prior = prior
+
+    def minutes(self, player_ids, season):
+        return InjuryMinutes(
+            season,
+            {pid: found for pid, found in self.current.items() if pid in player_ids},
+            {pid: found for pid, found in self.prior.items() if pid in player_ids},
+            season,
+        )
+
+
+BROWN, WHITE, PRITCHARD, HAUSER = 1627759, 1628401, 1630202, 1630573
+INJURED_CATALOG = [
+    {"player_id": 2544, "display_name": "LeBron James", "team_abbreviation": "LAL"},
+    {"player_id": 1628369, "display_name": "Jayson Tatum", "team_abbreviation": "BOS"},
+    {"player_id": BROWN, "display_name": "Jaylen Brown", "team_abbreviation": "BOS"},
+    {"player_id": WHITE, "display_name": "Derrick White", "team_abbreviation": "BOS"},
+    {"player_id": PRITCHARD, "display_name": "Payton Pritchard", "team_abbreviation": "BOS"},
+    {"player_id": HAUSER, "display_name": "Sam Hauser", "team_abbreviation": "BOS"},
+    {"player_id": 1628973, "display_name": "Jalen Brunson", "team_abbreviation": "NYK"},
+]
+INJURED_REPORT = [
+    _entry("LeBron James", "LAL", "Questionable", "Left ankle soreness", "LAL@BOS"),
+    _entry("Jayson Tatum", "BOS", "Out", "Achilles recovery", "LAL@BOS"),
+    _entry("Jaylen Brown", "BOS", "Out", "Knee", "LAL@BOS"),
+    _entry("Derrick White", "BOS", "Out", "Rest", "LAL@BOS"),
+    _entry("Payton Pritchard", "BOS", "Doubtful", "Back", "LAL@BOS"),
+    _entry("Sam Hauser", "BOS", "Probable", "Wrist", "LAL@BOS"),
+    _entry("Mystery Reserve", "BOS", "Out", "", "LAL@BOS"),
+    _entry("Jalen Brunson", "NYK", "Probable", "Hamstring", "NYK@MIA"),
+]
+INJURED_MINUTES = SeasonMinutesReader(
+    current={
+        2544: SeasonMinutes(34.5, 30, "2025-26"),
+        BROWN: SeasonMinutes(20.0, 12, "2025-26"),
+        WHITE: SeasonMinutes(20.0, 30, "2025-26"),
+        PRITCHARD: SeasonMinutes(14.9, 30, "2025-26"),
+        HAUSER: SeasonMinutes(30.0, 30, "2025-26"),
+        1628973: SeasonMinutes(35.0, 30, "2025-26"),
+    },
+    prior={
+        # No game this season: last season's minutes decide.
+        1628369: SeasonMinutes(36.0, 72, "2024-25"),
+        # This season's minutes win over last season's, both above and below 15.
+        BROWN: SeasonMinutes(40.0, 70, "2024-25"),
+        PRITCHARD: SeasonMinutes(25.0, 80, "2024-25"),
+    },
+)
+
+
+def _injured(client):
+    response = client.get("/api/games/slate?date=2026-01-15")
+    assert response.status_code == 200
+    return {
+        game["game_id"]: {side: game[side]["injured"] for side in ("away_team", "home_team")}
+        for game in response.get_json()["games"]
+    }
+
+
+def test_slate_teams_list_their_out_doubtful_and_questionable_players_of_15_minutes_by_minutes(
+    client, tmp_path, dependencies
+):
+    world = World(
+        tmp_path, dependencies, entries=INJURED_REPORT, catalog=INJURED_CATALOG, minutes=INJURED_MINUTES
+    )
+    world.refresh.run()
+
+    assert _injured(client) == {
+        "0022500584": {
+            "away_team": [{"player_id": 2544, "name": "LeBron James", "status": "Questionable"}],
+            "home_team": [
+                {"player_id": 1628369, "name": "Jayson Tatum", "status": "Out"},
+                {"player_id": WHITE, "name": "Derrick White", "status": "Out"},
+                {"player_id": BROWN, "name": "Jaylen Brown", "status": "Out"},
+            ],
+        },
+        # A stored report on which nobody on either team qualifies.
+        "0022500585": {"away_team": [], "home_team": []},
+    }
+
+
+def test_slate_teams_list_no_injured_before_any_report_is_stored(client, tmp_path, dependencies):
+    World(tmp_path, dependencies, entries=INJURED_REPORT, catalog=INJURED_CATALOG, minutes=INJURED_MINUTES)
+
+    assert _injured(client) == {
+        "0022500584": {"away_team": None, "home_team": None},
+        "0022500585": {"away_team": None, "home_team": None},
+    }
+
+
+PORZINGIS = 204001
+
+
+def test_slate_injured_keeps_doubtful_and_exactly_15_minutes_under_the_catalogue_name(
+    client, tmp_path, dependencies
+):
+    world = World(
+        tmp_path,
+        dependencies,
+        entries=[
+            _entry("Kristaps Porzingis", "BOS", "Doubtful", "Ankle", "LAL@BOS"),
+            _entry("Sam Hauser", "BOS", "Out", "Wrist", "LAL@BOS"),
+            _entry("Jalen Brunson", "NYK", "Probable", "Hamstring", "NYK@MIA"),
+        ],
+        catalog=[
+            *INJURED_CATALOG,
+            {"player_id": PORZINGIS, "display_name": "Kristaps Porziņģis", "team_abbreviation": "BOS"},
+        ],
+        minutes=SeasonMinutesReader(
+            current={
+                PORZINGIS: SeasonMinutes(28.0, 20, "2025-26"),
+                HAUSER: SeasonMinutes(15.0, 30, "2025-26"),
+            },
+            prior={},
+        ),
+    )
+    world.refresh.run()
+
+    assert _injured(client)["0022500584"] == {
+        "away_team": [],
+        "home_team": [
+            {"player_id": PORZINGIS, "name": "Kristaps Porziņģis", "status": "Doubtful"},
+            {"player_id": HAUSER, "name": "Sam Hauser", "status": "Out"},
+        ],
+    }
+
+
+class UnreadableMinutes:
+    def minutes(self, player_ids, season):
+        raise OperationalError("SELECT player_game_logs", {}, Exception("connection reset"))
+
+
+def test_unreadable_minutes_leave_only_the_slate_injured_null(client, tmp_path, dependencies):
+    world = World(
+        tmp_path, dependencies, entries=INJURED_REPORT, catalog=INJURED_CATALOG, minutes=INJURED_MINUTES
+    )
+    world.refresh.run()
+    healthy = client.get("/api/games/slate?date=2026-01-15").get_json()
+    dependencies.injury_listing_service.minutes = UnreadableMinutes()
+
+    response = client.get("/api/games/slate?date=2026-01-15")
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert [[game[side]["injured"] for side in ("away_team", "home_team")] for game in body["games"]] == [
+        [None, None],
+        [None, None],
+    ]
+    for game in healthy["games"]:
+        for side in ("away_team", "home_team"):
+            game[side]["injured"] = None
+    assert body == healthy
 
 
 def test_injuries_requires_a_valid_date_and_known_parameters(client, authenticate, world):

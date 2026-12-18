@@ -670,6 +670,28 @@ or `null` when no report is stored for the game or `INJURY_REPORT_ENABLED` is
 off. It reads the same stored snapshots as [Get Injuries](#get-injuries) and
 never starts a provider request.
 
+Each team object also carries two fields for the home ticker (crf04/statsplus#565):
+
+- `posted_player_count`: the distinct players on the team with at least one
+  line for this game in any market from any source, the same rows
+  [Get Board](#get-board) serves. `null` on every team when no player on the
+  Slate Date has a posted line (the board is not up yet, or no source posts
+  that date); otherwise a number, `0` for a team with none.
+- `injured`: the team's players on the game's stored injury report whose status
+  is `Out`, `Doubtful` or `Questionable` and whose regular-season average
+  minutes are at least 15: this season's when he has played this season, else
+  last season's, counting every team he played for (as in
+  [Get Injuries](#get-injuries)). A player with neither is left out, and so is
+  one whose report name did not resolve, since he has no minutes; `player_id`
+  is therefore never `null`. Each entry is `{player_id, name, status}`, with
+  the Athlete Catalog's name, ordered by minutes high to low, then name. `[]`
+  when a report is stored and nobody qualifies; `null` when no report is stored
+  for the game, as for `injury_counts`.
+
+A database failure reading either field leaves that field `null` on every team
+and the Slate still answers `200`; a statement timeout is still
+`503 query_timeout`.
+
 The response also carries the shared [`provenance`](#response-provenance)
 block: an empty `generation` and the `schedule`, `pool` and `injuries` sources.
 
@@ -715,13 +737,19 @@ no game.
         "team_id": 1610612747,
         "tricode": "LAL",
         "name": "Los Angeles Lakers",
-        "targetable_player_count": 4
+        "targetable_player_count": 4,
+        "posted_player_count": 6,
+        "injured": [
+          { "player_id": 2544, "name": "LeBron James", "status": "Questionable" }
+        ]
       },
       "home_team": {
         "team_id": 1610612759,
         "tricode": "SAS",
         "name": "San Antonio Spurs",
-        "targetable_player_count": 3
+        "targetable_player_count": 3,
+        "posted_player_count": 0,
+        "injured": []
       },
       "scheduled_at": "2026-01-03T00:00:00+00:00",
       "projection_state": {

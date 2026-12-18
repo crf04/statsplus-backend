@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -106,6 +107,53 @@ def _season_fields(prefix: str, found: Any | None) -> dict[str, Any]:
     }
 
 
+#: The report statuses a Slate team's ``injured`` lists.
+SLATE_INJURED_STATUSES = frozenset({"Out", "Doubtful", "Questionable"})
+#: The fewest average minutes an ``injured`` player has played.
+SLATE_INJURED_MIN_MINUTES = 15
+
+
+@dataclass(frozen=True, slots=True)
+class InjuredPlayer:
+    """One Slate team's player on the stored report who is likely to matter tonight."""
+
+    player_id: int
+    name: str
+    status: str
+    #: This season's regular-season average, else last season's; ordering only, not served.
+    average_minutes: float
+
+    def wire(self) -> dict[str, Any]:
+        return {"player_id": self.player_id, "name": self.name, "status": self.status}
+
+
+def _injured_entries(snapshot: Any, game_date: str) -> dict[tuple[int, str], Mapping[str, Any]]:
+    """Each resolved player's row per team when it is Out, Doubtful or Questionable for this game."""
+
+    teams = {
+        (player_id, str(entry.get("tricode")))
+        for entry in snapshot.normalized_entries
+        if (player_id := _player_id(entry.get("canonical_player_id"))) is not None
+    }
+    return {
+        key: entry
+        for key in teams
+        if (entry := listed_entry(snapshot, *key, game_date)) is not None
+        and report_status(entry) in SLATE_INJURED_STATUSES
+    }
+
+
+def _qualifying_minutes(minutes: Any | None, player_id: int) -> float | None:
+    """This season's average when he has played this season, else last season's, when at least 15."""
+
+    if minutes is None:
+        return None
+    found = minutes.current.get(player_id) or minutes.prior.get(player_id)
+    if found is None or found.average_minutes < SLATE_INJURED_MIN_MINUTES:
+        return None
+    return float(found.average_minutes)
+
+
 class StoredInjuryListing:
     """List or count the stored injury report of the games on one date."""
 
@@ -151,6 +199,55 @@ class StoredInjuryListing:
                     per_status[status] += 1
             counts[game_id] = per_status
         return counts
+
+    def injured_players(
+        self, events: Sequence[Mapping[str, Any]], season: str
+    ) -> dict[str, dict[str, tuple[InjuredPlayer, ...]] | None]:
+        """Each game's ``InjuredPlayer``s by team tricode, most minutes first; ``None`` with no stored report.
+
+        A team with nobody qualifying is absent from its game's mapping.
+        """
+
+        stored = self._stored(events, season, strict=False)
+        listed = {
+            game_id: _injured_entries(snapshot, _eastern_date(event))
+            for event in events
+            if (snapshot := stored.get(game_id := str(event["nba_game_id"]))) is not None
+        }
+        player_ids = {player_id for entries in listed.values() for player_id, _team in entries}
+        minutes = self.minutes.minutes(player_ids, season) if self.minutes and player_ids else None
+        names = self._catalog_names(season, player_ids)
+        found: dict[str, dict[str, tuple[InjuredPlayer, ...]] | None] = {}
+        for event in events:
+            game_id = str(event["nba_game_id"])
+            if game_id not in listed:
+                found[game_id] = None
+                continue
+            by_team: dict[str, list[InjuredPlayer]] = {}
+            for (player_id, team), entry in listed[game_id].items():
+                average = _qualifying_minutes(minutes, player_id)
+                if average is not None:
+                    by_team.setdefault(team, []).append(
+                        InjuredPlayer(
+                            player_id,
+                            names.get(player_id, str(entry["source_player_name"])),
+                            report_status(entry),
+                            average,
+                        )
+                    )
+            found[game_id] = {
+                team: tuple(sorted(players, key=lambda player: (-player.average_minutes, player.name)))
+                for team, players in by_team.items()
+            }
+        return found
+
+    def _catalog_names(self, season: str, player_ids: set[int]) -> dict[int, str]:
+        if self.athlete_catalog is None or not player_ids:
+            return {}
+        return {
+            int(row["player_id"]): str(row["display_name"])
+            for row in self.athlete_catalog.get_catalog(season, player_ids=sorted(player_ids))
+        }
 
     # -- /api/injuries -----------------------------------------------------
 
@@ -501,6 +598,7 @@ def _matchup(event: Mapping[str, Any], team: str) -> str:
 __all__ = [
     "INJURY_LIST_STALE_SECONDS",
     "INJURY_STATUS_ORDER",
+    "InjuredPlayer",
     "StoredInjuryListing",
     "listed_entry",
     "range_events",
