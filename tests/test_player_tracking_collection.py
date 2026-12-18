@@ -396,7 +396,11 @@ class UnavailableFeeds:
         if self.outcome == "failed_fetch":
             raise ProviderResponseError("boxscoreplayertrackv3 is down")
         minutes = 0 if self.outcome == "unpublished_box" else 1800
-        return {WALTER: {**_provider_box(TOR_GAME)[WALTER], "minutes": minutes}}
+        line = {**_provider_box(TOR_GAME)[WALTER], "minutes": minutes}
+        if self.outcome == "all_null":
+            # Published, but holding none of the fields added in statsplus#564.
+            line.update({column: None for column in NEW_COLUMNS if column in line})
+        return {WALTER: line}
 
     def fetch_day_passing(self, season, day):
         # The empty Passing feed: nothing is listed for the unavailable games' days.
@@ -633,3 +637,35 @@ def test_the_refresh_script_refill_flag_reaches_the_collector_and_excludes_game_
         tracking_refresh.main(
             ["--season", SEASON, "--database-url", database, "--refill", "--game-id", BOS_GAME]
         )
+
+
+@pytest.mark.parametrize("outcome", ["unpublished_box", "failed_fetch", "empty_passing_feed", "all_null"])
+def test_a_bounded_refill_moves_past_an_older_game_the_feeds_never_fill(tmp_path, outcome):
+    engine = create_engine(f"sqlite:///{tmp_path / 'refill.sqlite3'}")
+    run_migrations(engine)
+    repository = PlayerTrackingRepository(engine)
+    older = "0022501001"
+    # The all-NULL game publishes on the day the day feed lists Walter; the others never do.
+    tip = "2026-04-12T20:00:00Z" if outcome == "all_null" else "2026-04-01T23:00:00Z"
+    events = [_event(older, scheduled=tip), _event(TOR_GAME)]
+    _store_legacy_game(repository, older, [(WALTER, 1, 1)])
+    _store_legacy_game(repository, TOR_GAME, [(WALTER, 2, 2)])
+    feeds = UnavailableFeeds(outcome)
+    ticks = iter(range(10_000))
+    service = PlayerTrackingCollectionService(
+        feeds,
+        repository,
+        lambda season: events,
+        clock=lambda: datetime(2026, 4, 13, 10, tzinfo=UTC) + timedelta(minutes=next(ticks)),
+    )
+
+    service.collect(SEASON, refill=True, max_games=1)
+    second = service.collect(SEASON, refill=True, max_games=1)
+
+    assert feeds.requested == [older, TOR_GAME]
+    assert second["stored_game_ids"] == [TOR_GAME]
+    assert repository.game_ids_missing_fields(SEASON) == {older}
+    # The unfilled game stays retryable.
+    third = service.collect(SEASON, refill=True, max_games=1)
+    assert feeds.requested[-1] == older
+    assert third["candidates"] == 1

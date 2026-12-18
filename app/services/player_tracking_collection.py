@@ -34,6 +34,7 @@ from app.domain.slate_time import slate_date_for_instant
 from app.domain.utc import parse_utc_iso
 from app.errors import sanitize_public_value
 from app.providers.nba_tracking import BOX_TRACK_COUNTS, BOX_TRACK_MEASURES, DAY_PASSING_COUNTS
+from app.services.player_tracking_repository import FIELD_COLUMNS
 from app.utils.telemetry import ProviderResponseError
 
 logger = logging.getLogger(__name__)
@@ -80,15 +81,16 @@ class PlayerTrackingCollectionService:
         refill: bool = False,
     ) -> dict[str, Any]:
         eligible = self._eligible(season)
-        if refill:
-            missing = self.repository.game_ids_missing_fields(season)
-            pending = [game_id for game_id in eligible if game_id in missing]
-        elif game_ids is None:
-            stored = self.repository.stored_game_ids(season)
+        if refill or game_ids is None:
+            if refill:
+                missing = self.repository.game_ids_missing_fields(season)
+                pending = [game_id for game_id in eligible if game_id in missing]
+            else:
+                stored = self.repository.stored_game_ids(season)
+                pending = [game_id for game_id in eligible if game_id not in stored]
             attempts = self.repository.attempts(season)
-            pending = [game_id for game_id in eligible if game_id not in stored]
             # Never-tried games first (oldest first), then least recently tried,
-            # so games that never publish cannot starve newer ones.
+            # so games the feeds never fill cannot starve newer ones.
             pending.sort(key=lambda game_id: attempts[game_id].isoformat() if game_id in attempts else "")
         else:
             pending = list(dict.fromkeys(str(game_id) for game_id in game_ids))
@@ -134,6 +136,9 @@ class PlayerTrackingCollectionService:
             ]
             changed = self.repository.replace_game(season, game_id, game_date, rows, self._clock())
             (stored_ids if changed else unchanged).append(game_id)
+            if refill and not any(row[column] is not None for row in rows for column in FIELD_COLUMNS):
+                # Still missing the new fields: a later refill tries it after the others.
+                self.repository.record_attempt(season, game_id, "unfilled", self._clock())
         return {
             "season": season,
             "candidates": len(pending),

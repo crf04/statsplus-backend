@@ -95,7 +95,8 @@ class PlayerTrackingRepository:
         return True
 
     def record_attempt(self, season: str, game_id: str, outcome: str, at: datetime) -> None:
-        """Remember an attempt that stored nothing (``not_published`` or ``failed``)."""
+        """Remember an attempt that stored nothing (``not_published`` or ``failed``),
+        or a refill that left the game without the new fields (``unfilled``)."""
 
         values = {"season": season, "outcome": outcome, "last_attempt_at": at}
         with self.engine.begin() as connection:
@@ -110,7 +111,7 @@ class PlayerTrackingRepository:
                 connection.execute(insert(_ATTEMPTS).values(game_id=game_id, **values))
 
     def attempts(self, season: str) -> dict[str, datetime]:
-        """Last attempt time of each unstored game already tried this season."""
+        """Last attempt time of each unstored or unfilled game already tried this season."""
 
         with self.engine.connect() as connection:
             return {

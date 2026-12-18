@@ -50,7 +50,8 @@ class PlayerGameTracking(Base):
 
 
 class PlayerTrackingAttempt(Base):
-    """The last unsuccessful collection attempt for a game with no stored tracking.
+    """The last unsuccessful collection attempt for a game with no stored tracking,
+    or the last refill that left a stored game without the statsplus#564 fields.
 
     Orders retries least-recently-tried first, so games whose tracking never
     publishes cannot starve newer ones under a bounded run.
