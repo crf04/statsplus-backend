@@ -84,7 +84,7 @@ class InjuredPlayerReader(Protocol):
 class PostedPlayerReader(Protocol):
     def posted_player_counts(
         self, events: Sequence[Mapping[str, Any]], season: str
-    ) -> Mapping[tuple[str, str], int] | None: ...
+    ) -> Mapping[tuple[str, str], int]: ...
 
 
 class SlateService:
@@ -316,7 +316,11 @@ class SlateService:
     def _add_team_columns(
         self, games: Sequence[dict[str, Any]], events: Sequence[Mapping[str, Any]], season: str
     ) -> None:
-        """Each team's posted players and injured players; ``null`` where the source was never read.
+        """Each team's posted players and injured players.
+
+        Counts are ``null`` when nobody on the Slate Date has a posted line (the
+        board is not up yet), else a number, ``0`` included.  ``injured`` is
+        ``null`` for a game with no stored report.
 
         Each column is optional: a database failure reading it leaves that
         column ``null`` and the Slate still answers.  A statement timeout stays
@@ -348,7 +352,7 @@ class SlateService:
             for side in ("away_team", "home_team"):
                 team = game[side]
                 team["posted_player_count"] = (
-                    None if posted is None else posted.get((game["game_id"], team["tricode"]), 0)
+                    posted.get((game["game_id"], team["tricode"]), 0) if posted else None
                 )
                 team["injured"] = (
                     None

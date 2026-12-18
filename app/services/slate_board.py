@@ -260,20 +260,15 @@ class SlateBoardService:
 
     def posted_player_counts(
         self, events: Sequence[Mapping[str, Any]], season: str
-    ) -> dict[tuple[str, str], int] | None:
+    ) -> dict[tuple[str, str], int]:
         """Distinct players per ``(game_id, tricode)`` the board posts in any market.
 
         The pool, the book quotes and the off-pool athletes are read once for
-        every game and market.  ``None`` when no line source has been read for
-        the games: no provider polled them (``polled``, which holds after tip)
-        and no book quotes them.
+        every game and market.  A team with no posted player is absent.
         """
 
         game_ids = [str(event["nba_game_id"]) for event in events]
         with request_read_scope(self._engine, repeatable_read=True) as (connection, _session):
-            polled = self.player_pool is not None and self.player_pool.polled(
-                season=season, game_ids=game_ids, connection=connection
-            )
             pool = self._pool(season, game_ids, connection)
             quotes = (
                 []
@@ -289,8 +284,6 @@ class SlateBoardService:
                 sources=None,
                 athletes=lambda player_ids: self._athletes(season, player_ids, connection),
             )
-        if not polled and not quotes:
-            return None
         posted = {
             (posting.game_id, posting.team, posting.player_id)
             for market in self.markets

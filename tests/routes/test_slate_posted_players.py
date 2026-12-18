@@ -18,28 +18,32 @@ from app.services.projection_archive import (
     ProjectionArchive,
     ProjectionArchiveReadScope,
 )
+from app.services.projection_retention import ProjectionArchiveRetention
 from app.services.slate_board import SlateBoardService
 from app.services.slate_service import SlateService
 from app.services.sportsbook_quotes import SportsbookQuoteReader
 from app.services.statistic_catalog import StatisticCatalog
 from tests.routes.test_games_board import (
     BOS,
+    GSW,
+    LAL,
     NOW,
     NYK,
     QUERY,
     SEASON,
     _event,
+    _market,
     _NoProvider,
     _snapshot,
     seed_board,
 )
 
 
-def _serve_slate(dependencies, board_service):
+def _serve_slate(dependencies, board_service, clock=lambda: NOW):
     dependencies.slate_service = SlateService(
         board_service.event_catalog,
         settings=board_service.settings,
-        clock=lambda: NOW,
+        clock=clock,
         posted_players=board_service,
     )
 
@@ -73,7 +77,7 @@ def test_each_team_counts_its_distinct_players_posted_in_any_market_by_any_sourc
     ]
 
 
-def test_a_team_without_lines_on_a_read_date_counts_zero(client, board):
+def test_a_team_without_lines_counts_zero_when_its_slate_date_has_lines(client, board):
     # PHX @ LAL: only Booker is posted.
     assert _posted(client, "2026-01-16") == [{"away_team": 1, "home_team": 0}]
 
@@ -86,21 +90,26 @@ class _Clock:
         return self.now
 
 
-def _one_game_board(tmp_path, dependencies, clock):
-    """BOS @ NYK tipping an hour after ``NOW`` on an empty archive; returns the archive."""
+#: Tips an hour after ``NOW``, and a second game of the same ET date tipping two hours after it.
+GAME = "0022500610"
+TIP = NOW + timedelta(hours=1)
+OTHER_GAME = "0022500611"
+TATUM = (1628369, "Jayson Tatum", BOS, GAME)
 
-    engine = create_engine(f"sqlite:///{tmp_path / 'one-game.sqlite3'}")
+
+def _empty_board(tmp_path, dependencies, clock, *events):
+    """``events`` (default BOS @ NYK at ``TIP``) on an empty archive; returns the archive and schedule."""
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'empty.sqlite3'}")
     run_migrations(engine)
     settings = dependencies.settings.model_copy(
         update={"nba": dependencies.settings.nba.model_copy(update={"current_season": SEASON})}
     )
     schedule = EventCatalogService(engine, nba_stats_provider=_NoProvider(), settings=settings, clock=clock)
     schedule.repository.publish(
-        SEASON,
-        pd.DataFrame([_event("0022500610", BOS, NYK, NOW + timedelta(hours=1))]),
-        NOW - timedelta(hours=1),
+        SEASON, pd.DataFrame(list(events) or [_event(GAME, BOS, NYK, TIP)]), NOW - timedelta(hours=1)
     )
-    board = SlateBoardService(
+    dependencies.slate_board_service = SlateBoardService(
         event_catalog=schedule,
         player_pool=LatestProjectionPlayerPoolReader(
             engine,
@@ -117,48 +126,90 @@ def _one_game_board(tmp_path, dependencies, clock):
         engine=engine,
         clock=clock,
     )
-    dependencies.slate_service = SlateService(schedule, settings=settings, clock=clock, posted_players=board)
-    return ProjectionArchive(engine, StatisticCatalog.load_default())
+    _serve_slate(dependencies, dependencies.slate_board_service, clock)
+    return ProjectionArchive(engine, StatisticCatalog.load_default()), schedule
 
 
-def test_the_count_is_null_when_no_line_source_was_read_for_the_date(client, tmp_path, dependencies):
-    _one_game_board(tmp_path, dependencies, _Clock(NOW))
+def _post_tatum_points(archive, accepted_at):
+    catalog = StatisticCatalog.load_default()
+    archive.ingest_complete_snapshot(
+        _snapshot("dabble", (_market(catalog, "dabble", TATUM, "points", "27.5"),), accepted_at),
+        query=QUERY,
+        accepted_at=accepted_at,
+    )
 
-    assert _posted(client, "2026-01-15") == [{"away_team": None, "home_team": None}]
+
+def _freeze_at_tip(archive):
+    for provider in dfs_provider_names():
+        archive.freeze_closing_projection_set(
+            provider=provider, query=QUERY, canonical_game_id=GAME, started_at=TIP, created_at=TIP
+        )
 
 
-def test_a_game_read_empty_before_tip_still_counts_zero_after_it(client, tmp_path, dependencies):
-    clock = _Clock(NOW)
-    archive = _one_game_board(tmp_path, dependencies, clock)
-    # Dabble's Complete poll posts nobody; no book quotes the game.
+def test_a_game_without_lines_counts_zero_when_another_game_on_the_date_has_lines(
+    client, tmp_path, dependencies
+):
+    archive, _schedule = _empty_board(
+        tmp_path,
+        dependencies,
+        _Clock(NOW),
+        _event(GAME, BOS, NYK, TIP),
+        _event(OTHER_GAME, GSW, LAL, NOW + timedelta(hours=2)),
+    )
+    _post_tatum_points(archive, NOW - timedelta(minutes=2))
+
+    assert _posted(client, "2026-01-15") == [
+        {"away_team": 1, "home_team": 0},
+        {"away_team": 0, "home_team": 0},
+    ]
+
+
+def test_every_count_is_null_when_nobody_on_the_date_has_a_line(client, tmp_path, dependencies):
+    archive, _schedule = _empty_board(
+        tmp_path,
+        dependencies,
+        _Clock(NOW),
+        _event(GAME, BOS, NYK, TIP),
+        _event(OTHER_GAME, GSW, LAL, NOW + timedelta(hours=2)),
+    )
+    # A Complete poll that posts nobody is still no line.
     archive.ingest_complete_snapshot(
         _snapshot("dabble", (), NOW - timedelta(minutes=2)),
         query=QUERY,
         accepted_at=NOW - timedelta(minutes=2),
     )
-    assert _posted(client, "2026-01-15") == [{"away_team": 0, "home_team": 0}]
 
-    tip = NOW + timedelta(hours=1)
-    for provider in dfs_provider_names():
-        archive.freeze_closing_projection_set(
-            provider=provider, query=QUERY, canonical_game_id="0022500610", started_at=tip, created_at=tip
-        )
-    clock.now = tip + timedelta(minutes=30)
-
-    assert _posted(client, "2026-01-15") == [{"away_team": 0, "home_team": 0}]
+    assert _posted(client, "2026-01-15") == [
+        {"away_team": None, "home_team": None},
+        {"away_team": None, "home_team": None},
+    ]
 
 
-def test_a_game_frozen_without_any_poll_stays_null_after_tip(client, tmp_path, dependencies):
-    clock = _Clock(NOW)
-    archive = _one_game_board(tmp_path, dependencies, clock)
-    tip = NOW + timedelta(hours=1)
-    for provider in dfs_provider_names():
-        archive.freeze_closing_projection_set(
-            provider=provider, query=QUERY, canonical_game_id="0022500610", started_at=tip, created_at=tip
-        )
-    clock.now = tip + timedelta(minutes=30)
+def test_a_closing_line_posted_seven_hours_before_tip_counts_after_tip(client, tmp_path, dependencies):
+    clock = _Clock(TIP - timedelta(hours=7))
+    archive, _schedule = _empty_board(tmp_path, dependencies, clock)
+    _post_tatum_points(archive, TIP - timedelta(hours=7))
+    _freeze_at_tip(archive)
+    clock.now = TIP + timedelta(minutes=30)
 
-    assert _posted(client, "2026-01-15") == [{"away_team": None, "home_team": None}]
+    board = client.get("/api/games/board?date=2026-01-15&market=PTS").get_json()
+    assert [(player["name"], player["lines"]) for player in board["games"][0]["players"]] == [
+        ("Jayson Tatum", {"dabble": 27.5})
+    ]
+    assert _posted(client, "2026-01-15") == [{"away_team": 1, "home_team": 0}]
+
+
+def test_a_past_game_keeps_its_count_after_archive_retention(client, tmp_path, dependencies):
+    clock = _Clock(TIP - timedelta(minutes=10))
+    archive, schedule = _empty_board(tmp_path, dependencies, clock)
+    _post_tatum_points(archive, TIP - timedelta(minutes=10))
+    _freeze_at_tip(archive)
+    clock.now = TIP + timedelta(days=5)
+
+    report = ProjectionArchiveRetention(archive.engine, event_reader=schedule, clock=clock).run(dry_run=False)
+
+    assert report.outcome == "succeeded"
+    assert _posted(client, "2026-01-15") == [{"away_team": 1, "home_team": 0}]
 
 
 def _without_team_columns(body):

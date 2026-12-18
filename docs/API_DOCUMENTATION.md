@@ -674,11 +674,9 @@ Each team object also carries two fields for the home ticker (crf04/statsplus#56
 
 - `posted_player_count`: the distinct players on the team with at least one
   line for this game in any market from any source, the same rows
-  [Get Board](#get-board) serves. `0` when the team has none; `null` when no
-  line source has been read for the date: no book quotes its games and no DFS
-  provider completed a poll in the six hours before a game's tip (before now,
-  for a game not yet started). A game read before its tip stays read after it,
-  so a provider that posted nobody still counts `0`.
+  [Get Board](#get-board) serves. `null` on every team when no player on the
+  Slate Date has a posted line (the board is not up yet, or no source posts
+  that date); otherwise a number, `0` for a team with none.
 - `injured`: the team's players on the game's stored injury report whose status
   is `Out`, `Doubtful` or `Questionable` and whose regular-season average
   minutes are at least 15: this season's when he has played this season, else
