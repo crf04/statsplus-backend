@@ -675,17 +675,24 @@ Each team object also carries two fields for the home ticker (crf04/statsplus#56
 - `posted_player_count`: the distinct players on the team with at least one
   line for this game in any market from any source, the same rows
   [Get Board](#get-board) serves. `0` when the team has none; `null` when no
-  line source has been read for the date (no provider polled its games and no
-  book quotes them).
+  line source has been read for the date: no book quotes its games and no DFS
+  provider completed a poll in the six hours before a game's tip (before now,
+  for a game not yet started). A game read before its tip stays read after it,
+  so a provider that posted nobody still counts `0`.
 - `injured`: the team's players on the game's stored injury report whose status
   is `Out`, `Doubtful` or `Questionable` and whose regular-season average
   minutes are at least 15: this season's when he has played this season, else
   last season's, counting every team he played for (as in
-  [Get Injuries](#get-injuries)). A player with neither, or whose report name
-  did not resolve, is left out. Each entry is `{player_id, name, status}`, with
+  [Get Injuries](#get-injuries)). A player with neither is left out, and so is
+  one whose report name did not resolve, since he has no minutes; `player_id`
+  is therefore never `null`. Each entry is `{player_id, name, status}`, with
   the Athlete Catalog's name, ordered by minutes high to low, then name. `[]`
   when a report is stored and nobody qualifies; `null` when no report is stored
   for the game, as for `injury_counts`.
+
+A database failure reading either field leaves that field `null` on every team
+and the Slate still answers `200`; a statement timeout is still
+`503 query_timeout`.
 
 The response also carries the shared [`provenance`](#response-provenance)
 block: an empty `generation` and the `schedule`, `pool` and `injuries` sources.

@@ -265,11 +265,15 @@ class SlateBoardService:
 
         The pool, the book quotes and the off-pool athletes are read once for
         every game and market.  ``None`` when no line source has been read for
-        the games: no provider polled them and no book quotes them.
+        the games: no provider polled them (``polled``, which holds after tip)
+        and no book quotes them.
         """
 
         game_ids = [str(event["nba_game_id"]) for event in events]
         with request_read_scope(self._engine, repeatable_read=True) as (connection, _session):
+            polled = self.player_pool is not None and self.player_pool.polled(
+                season=season, game_ids=game_ids, connection=connection
+            )
             pool = self._pool(season, game_ids, connection)
             quotes = (
                 []
@@ -285,7 +289,6 @@ class SlateBoardService:
                 sources=None,
                 athletes=lambda player_ids: self._athletes(season, player_ids, connection),
             )
-        polled = any(state.get("retrieved_at") for state in pool.freshness.get("providers", {}).values())
         if not polled and not quotes:
             return None
         posted = {

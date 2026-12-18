@@ -3549,6 +3549,47 @@ class LatestProjectionPlayerPoolReader:
 
         return self._read_games(season, game_ids, connection, roster=True).pool()
 
+    def polled(self, *, season: str, game_ids: Iterable[str], connection: Connection | None = None) -> bool:
+        """Whether a provider in scope was read for any of these games, a Complete-empty poll included.
+
+        A game was read when a promoted poll completed within the failure-fallback
+        window before its read point: its start fence once it has started (the
+        poll its closing set froze), else now.  So a game stays read after tip
+        even when its closing set is empty.
+        """
+
+        if season != self.scope.query.season:
+            return self._for_season(season).polled(season=season, game_ids=game_ids, connection=connection)
+        requested_games = tuple(sorted({str(game_id) for game_id in game_ids}))
+        if not requested_games:
+            return False
+        poll_table = ProviderPoll.__table__
+        now = assume_utc(self.clock())
+        with self._pool_snapshot(connection) as connection:
+            started = self._started_games(season, requested_games, connection)
+            points = sorted({started.get(game_id, now) for game_id in requested_games})
+            return bool(
+                connection.execute(
+                    select(
+                        exists().where(
+                            poll_table.c.season == season,
+                            poll_table.c.provider.in_([scope.provider for scope in self.scopes]),
+                            poll_table.c.query_key == self.scope.query_key,
+                            poll_table.c.promoted.is_(True),
+                            or_(
+                                *(
+                                    and_(
+                                        poll_table.c.completed_at <= point,
+                                        poll_table.c.retrieved_at >= point - self.failure_fallback_max_age,
+                                    )
+                                    for point in points
+                                )
+                            ),
+                        )
+                    )
+                ).scalar_one()
+            )
+
     def read_games(
         self, *, season: str, game_ids: Iterable[str], connection: Connection | None = None
     ) -> PoolRead:

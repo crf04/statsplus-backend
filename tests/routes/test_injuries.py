@@ -512,6 +512,70 @@ def test_slate_teams_list_no_injured_before_any_report_is_stored(client, tmp_pat
     }
 
 
+PORZINGIS = 204001
+
+
+def test_slate_injured_keeps_doubtful_and_exactly_15_minutes_under_the_catalogue_name(
+    client, tmp_path, dependencies
+):
+    world = World(
+        tmp_path,
+        dependencies,
+        entries=[
+            _entry("Kristaps Porzingis", "BOS", "Doubtful", "Ankle", "LAL@BOS"),
+            _entry("Sam Hauser", "BOS", "Out", "Wrist", "LAL@BOS"),
+            _entry("Jalen Brunson", "NYK", "Probable", "Hamstring", "NYK@MIA"),
+        ],
+        catalog=[
+            *INJURED_CATALOG,
+            {"player_id": PORZINGIS, "display_name": "Kristaps Porziņģis", "team_abbreviation": "BOS"},
+        ],
+        minutes=SeasonMinutesReader(
+            current={
+                PORZINGIS: SeasonMinutes(28.0, 20, "2025-26"),
+                HAUSER: SeasonMinutes(15.0, 30, "2025-26"),
+            },
+            prior={},
+        ),
+    )
+    world.refresh.run()
+
+    assert _injured(client)["0022500584"] == {
+        "away_team": [],
+        "home_team": [
+            {"player_id": PORZINGIS, "name": "Kristaps Porziņģis", "status": "Doubtful"},
+            {"player_id": HAUSER, "name": "Sam Hauser", "status": "Out"},
+        ],
+    }
+
+
+class UnreadableMinutes:
+    def minutes(self, player_ids, season):
+        raise OperationalError("SELECT player_game_logs", {}, Exception("connection reset"))
+
+
+def test_unreadable_minutes_leave_only_the_slate_injured_null(client, tmp_path, dependencies):
+    world = World(
+        tmp_path, dependencies, entries=INJURED_REPORT, catalog=INJURED_CATALOG, minutes=INJURED_MINUTES
+    )
+    world.refresh.run()
+    healthy = client.get("/api/games/slate?date=2026-01-15").get_json()
+    dependencies.injury_listing_service.minutes = UnreadableMinutes()
+
+    response = client.get("/api/games/slate?date=2026-01-15")
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert [[game[side]["injured"] for side in ("away_team", "home_team")] for game in body["games"]] == [
+        [None, None],
+        [None, None],
+    ]
+    for game in healthy["games"]:
+        for side in ("away_team", "home_team"):
+            game[side]["injured"] = None
+    assert body == healthy
+
+
 def test_injuries_requires_a_valid_date_and_known_parameters(client, authenticate, world):
     headers = authenticate()
 

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from nba_api.stats.static import teams as nba_teams
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config.settings import RuntimeSettings, get_runtime_settings
 from app.domain.freshness import (
@@ -31,6 +33,7 @@ from app.errors import (
     InvalidInputError,
     ProviderUnavailableError,
     ResourceNotFoundError,
+    raise_if_query_timeout,
 )
 from app.services.injury_listing import InjuredPlayer
 from app.services.matchup_injuries import MatchupInjuryResult
@@ -52,6 +55,8 @@ from app.services.slate_fallback import read_slate
 from app.services.slate_neighbors import EventCounts, neighbouring_game_dates
 
 EASTERN = ZoneInfo("America/New_York")
+
+logger = logging.getLogger(__name__)
 
 
 class StoredInjuryOverrideReader(Protocol):
@@ -311,12 +316,33 @@ class SlateService:
     def _add_team_columns(
         self, games: Sequence[dict[str, Any]], events: Sequence[Mapping[str, Any]], season: str
     ) -> None:
-        """Each team's posted players and injured players; ``null`` where the source was never read."""
+        """Each team's posted players and injured players; ``null`` where the source was never read.
+
+        Each column is optional: a database failure reading it leaves that
+        column ``null`` and the Slate still answers.  A statement timeout stays
+        the public 503.
+        """
+
+        def optional(column: str, read: Callable[[], Any]) -> Any:
+            try:
+                return read()
+            except SQLAlchemyError as error:
+                raise_if_query_timeout(error)
+                logger.warning("slate %s unreadable season=%s: %s", column, season, error)
+                return None
 
         posted = (
-            None if self.posted_players is None else self.posted_players.posted_player_counts(events, season)
+            None
+            if self.posted_players is None
+            else optional(
+                "posted_player_count", lambda: self.posted_players.posted_player_counts(events, season)
+            )
         )
-        injured = {} if self.injured_players is None else self.injured_players.injured_players(events, season)
+        injured = (
+            None
+            if self.injured_players is None
+            else optional("injured", lambda: self.injured_players.injured_players(events, season))
+        ) or {}
         for game in games:
             by_team = injured.get(game["game_id"])
             for side in ("away_team", "home_team"):
