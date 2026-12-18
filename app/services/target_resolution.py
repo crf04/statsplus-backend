@@ -683,7 +683,8 @@ class TargetResolutionService:
                 ):
                     return None
                 thin = thin or (
-                    self.settings is not None and season_sample_thin(summary, self.settings.matchup_scores)
+                    self.settings is not None
+                    and season_sample_thin(summary, self.settings.matchup_scores, qualifier["stat"])
                 )
                 shares.append(rule_share(base))
                 continue

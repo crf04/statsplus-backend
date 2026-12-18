@@ -4,6 +4,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from app.domain.pbp_metrics import PBP_RATIOS, pbp_rounded
 from app.domain.team_matchup_taxonomy import (
     THREE_POINT_SHOT_ZONES,
     TWO_POINT_SHOT_ZONES,
@@ -15,6 +16,36 @@ TARGET_STAT_KEYS = frozenset(
         (Path(__file__).resolve().parents[2] / "docs/contracts/target-stat-catalogue.json").read_text()
     )
 )
+
+#: Play-by-play Average Qualifier codes and the game-logs season average each
+#: one reads (crf04/statsplus#563).  They are Qualifier-only: no per-game
+#: Target column shows them, so stat preferences refuse them.
+PBP_TARGET_STATS = {
+    "xEFG%": "PBP_SHOT_QUALITY",
+    "UAST_FG%": "PBP_SELF_FG_PCT",
+    "AND1%": "PBP_AND_ONE_PCT",
+    "2PT_DIST": "PBP_AVG_2PT_DISTANCE",
+    "3PT_DIST": "PBP_AVG_3PT_DISTANCE",
+    "SFD": "PBP_SHOOTING_FOULS_DRAWN",
+    "2PT_SFD": "PBP_2PT_FOULS_DRAWN",
+    "3PT_SFD": "PBP_3PT_FOULS_DRAWN",
+    "AST_PTS": "PBP_AST_POINTS",
+    "PUTBACK_PTS": "PBP_PUTBACK_PTS",
+    "2ND_CH_PTS": "PBP_SECOND_CHANCE_PTS",
+    "PEN_PTS": "PBP_PENALTY_PTS",
+    "SELF_OREB": "PBP_SELF_OREB",
+    "LIVE_TOV": "PBP_LIVE_TOV",
+    "DEAD_TOV": "PBP_DEAD_TOV",
+    "BP_TOV": "PBP_BAD_PASS_TOV",
+    "LB_TOV": "PBP_LOST_BALL_TOV",
+    "BP_STL": "PBP_BAD_PASS_STL",
+    "LB_STL": "PBP_LOST_BALL_STL",
+    "REC_BLK": "PBP_RECOVERED_BLK",
+}
+#: Scaled to 0-100 as ``FG%`` and ``TS%`` are.
+_PBP_PERCENT_STATS = frozenset({"xEFG%", "UAST_FG%", "AND1%"})
+#: The catalogue keys a Target can show as a column.
+TARGET_COLUMN_KEYS = TARGET_STAT_KEYS - PBP_TARGET_STATS.keys()
 
 
 # Target defaults are display choices for the backtest, rather than the
@@ -202,9 +233,46 @@ def season_stat(stat: str, totals: Mapping[str, float], games: int) -> float | N
     return _ratio(_total(stat, totals), games)
 
 
+def _pbp_field(stat: str) -> str:
+    """The game-log record field a play-by-play code reads: a ratio's numerator."""
+
+    key = PBP_TARGET_STATS[stat]
+    return PBP_RATIOS.get(key, key).lower()
+
+
+def pbp_game_count(stat: str, records: Sequence[object]) -> int | None:
+    """Games with play-by-play for a play-by-play code; ``None`` for any other stat."""
+
+    if stat not in PBP_TARGET_STATS:
+        return None
+    field = _pbp_field(stat)
+    return sum(getattr(record, field) is not None for record in records)
+
+
+def _pbp_season_average(stat: str, records: Sequence[object]) -> float | None:
+    """The game-logs season average: a mean over the games with a value, or for
+    a ratio the sum over the games with play-by-play and a make, over their makes.
+    """
+
+    key = PBP_TARGET_STATS[stat]
+    field = _pbp_field(stat)
+    covered = [record for record in records if getattr(record, field) is not None]
+    if key in PBP_RATIOS:
+        covered = [record for record in covered if record.field_goals_made > 0]
+        denominator = sum(record.field_goals_made for record in covered)
+    else:
+        denominator = len(covered)
+    if not covered:
+        return None
+    value = pbp_rounded(key, sum(getattr(record, field) for record in covered) / denominator)
+    return round(value * 100, 4) if stat in _PBP_PERCENT_STATS else value
+
+
 def season_average_value(stat: str, records: Sequence[object]) -> float | None:
     """Return a Target stat column over a player's game-log records, or ``None``."""
 
+    if stat in PBP_TARGET_STATS:
+        return _pbp_season_average(stat, records)
     totals = {
         field: sum(getattr(record, attribute) for record in records)
         for field, attribute in BOX_FIELD_ATTRIBUTES.items()
@@ -221,7 +289,7 @@ def validate_stat_preferences(value):
     if (
         not isinstance(columns, list)
         or not columns
-        or any(not isinstance(key, str) or key not in TARGET_STAT_KEYS for key in columns)
+        or any(not isinstance(key, str) or key not in TARGET_COLUMN_KEYS for key in columns)
     ):
         raise InvalidInputError("Stat columns must be a non-empty list of catalogue keys.")
     graded_by = value.get("graded_by")

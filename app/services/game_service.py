@@ -23,7 +23,7 @@ from nba_api.stats.static import teams
 from sqlalchemy.engine import Engine
 
 from app.config.settings import RuntimeSettings, get_runtime_settings
-from app.domain.pbp_metrics import PBP_MEANS, PBP_RATIOS
+from app.domain.pbp_metrics import PBP_MEANS, PBP_RATIOS, pbp_rounded
 from app.domain.play_type_matchup import complete_play_type_shares, play_type_matchup
 from app.domain.team_matchup_taxonomy import LEDGER_DEFENSE_SHEET_METRICS
 from app.models.game_logs import GameLogQuery, GameLogResponse
@@ -182,14 +182,12 @@ def _pbp_averages(frame: pd.DataFrame) -> dict:
     for key in PBP_MEANS:
         values = frame[key].dropna()
         coverage[key] = len(values)
-        result[key] = (
-            round(float(values.mean()), 6 if key == "PBP_SHOT_QUALITY" else 2) if len(values) else None
-        )
+        result[key] = pbp_rounded(key, float(values.mean())) if len(values) else None
     for key, numerator in PBP_RATIOS.items():
         eligible = frame[key].notna()
         coverage[key] = int(eligible.sum())
         result[key] = (
-            round(float(frame.loc[eligible, numerator].sum() / frame.loc[eligible, "FGM"].sum()), 6)
+            pbp_rounded(key, float(frame.loc[eligible, numerator].sum() / frame.loc[eligible, "FGM"].sum()))
             if eligible.any()
             else None
         )

@@ -9,6 +9,7 @@ The route tests stay at the HTTP seam with a stub service, matching
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import ClassVar
@@ -2482,11 +2483,17 @@ def resolve_rules(targets, runtime_settings):
         with_logs=True,
         with_catalog=True,
         catalog=None,
+        shooting_fouls=None,
     ):
         positions = {1: "Wing", 2: "Big", 3: None} if positions is None else positions
         attempts = {1: [8, 8], 2: [1, 1], 3: [9, 9]} if three_attempts is None else three_attempts
+        fouls = shooting_fouls or {}
         logs = bt.FakeLogs(
-            rows=[row for pid, values in attempts.items() for row in _season_log(pid, values)],
+            rows=[
+                replace(row, pbp_shooting_fouls_drawn=(fouls.get(pid) or [None] * len(values))[index])
+                for pid, values in attempts.items()
+                for index, row in enumerate(_season_log(pid, values))
+            ],
             game_counts=game_counts,
         )
         service = TargetResolutionService(
@@ -2644,6 +2651,25 @@ def test_a_season_average_over_too_few_games_is_flagged_thin_not_dropped(targets
         ("Corner Sniper", True),
         ("Unlisted Guy", False),
     ]
+
+
+def test_a_play_by_play_average_skips_games_without_it_and_is_thin_on_those_games_alone(
+    targets, resolve_rules
+):
+    created = _create(targets, qualifiers=[_average("SFD", 2)])
+    position = _create(targets, qualifiers=[WING_BIG])
+
+    # Every season is 20 games long, but only two (or one) carry play-by-play.
+    resolved = resolve_rules(shooting_fouls={1: [6, 4], 3: [None, 2]})
+
+    assert [(p["name"], p["thin"]) for p in resolved[created["title"]]["players"]] == [
+        ("Corner Sniper", True),
+        ("Unlisted Guy", True),
+    ]
+    assert {p["name"]: p["season_averages"]["SFD"] for p in resolved[position["title"]]["players"]} == {
+        "Corner Sniper": 5.0,
+        "Rim Runner": None,
+    }
 
 
 def test_a_player_with_no_season_log_never_fits_an_average(targets, resolve_rules):

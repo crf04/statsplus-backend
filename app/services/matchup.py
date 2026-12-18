@@ -37,6 +37,7 @@ from app.domain.nba_events import REGULAR_SEASON_TYPE, is_started_event, resolve
 from app.domain.nba_teams import NBA_TEAM_ID_TO_TRICODE, NBA_TEAM_TRICODE_TO_ID
 from app.domain.play_type_matchup import complete_play_type_shares, play_type_matchup
 from app.domain.rebound_types import REBOUND_TYPE_WIRE_NAMES, REBOUND_TYPES_BASE
+from app.domain.target_statistics import pbp_game_count
 from app.domain.team_matchup_taxonomy import (
     DEFENSE_SHEET_BASES,
     IMPOSSIBLE_DEFENSE_SHEET_IDENTITIES,
@@ -646,17 +647,20 @@ def diet_evidence_thin(
 def season_sample_thin(
     summary: PlayerSeasonLogSummary | None,
     settings: MatchupScoreSettings,
+    stat: str | None = None,
 ) -> bool:
     """Whether a player's season log is too short to lean on.
 
     The season-sample clause of the Diet thin rule, stated once so a season
     average (an Average Qualifier) is thin exactly when a Diet share is thin
     for want of games: no summary, no rate, or fewer games than the floor.
+    A play-by-play ``stat`` counts only the games with play-by-play.
     """
 
-    return (
-        summary is None or summary.season_rate is None or summary.season_rate.game_count < settings.min_games
-    )
+    if summary is None or summary.season_rate is None or summary.season_rate.game_count < settings.min_games:
+        return True
+    pbp_games = None if stat is None else pbp_game_count(stat, summary.rate_rows)
+    return pbp_games is not None and pbp_games < settings.min_games
 
 
 def build_publication_metadata(

@@ -192,8 +192,9 @@ PROXY_NOTE = (
 #: player row carries its Position, and a Target may hold Position and Average
 #: Qualifiers; v4: a thin Diet falls back to the previous season's, and every
 #: share names its ``diet_season``; v5: shot-zone and shot-type defaults lead
-#: with the slice's own stat, statsplus#418).
-TARGET_BACKTEST_CACHE_SCHEMA = 5
+#: with the slice's own stat, statsplus#418; v6: Average Qualifiers read
+#: play-by-play season averages, statsplus#563).
+TARGET_BACKTEST_CACHE_SCHEMA = 6
 
 #: Raw threshold precision in the key: the six-decimal ``qualifier_signature``
 #: folds 0.4000001 and 0.4000004 onto one line, but those two Targets are
@@ -1521,7 +1522,7 @@ class TargetBacktestService:
         and so is a stat with nothing to divide by (no attempts, no minutes).
         """
 
-        if season_sample_thin(summary, thinness):
+        if season_sample_thin(summary, thinness, qualifier["stat"]):
             return False
         value = season_average_value(qualifier["stat"], summary.rate_rows)
         return value is not None and TARGET_COMPARATOR_TESTS[qualifier["comparator"]](
