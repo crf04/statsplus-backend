@@ -28,6 +28,7 @@ from app.domain.play_type_matchup import complete_play_type_shares, play_type_ma
 from app.domain.team_matchup_taxonomy import LEDGER_DEFENSE_SHEET_METRICS
 from app.models.game_logs import GameLogQuery, GameLogResponse
 from app.services.database_first_activation import ReadSeason
+from app.services.game_logs_source import TRACKING_FIELD_COUNTS, TRACKING_FRAME_MEASURES
 from app.services.player_diet import PLAYER_DIET_PUBLICATION_STREAM_KEYS
 from app.services.publication_snapshot_calls import (
     accepts_keyword,
@@ -142,9 +143,9 @@ def _snapshot_stream_keys(team_filters=()) -> tuple[str, ...]:
 def _tracking_averages(frame: pd.DataFrame) -> dict[str, float | None]:
     """Tracking averages for one set of games; ``None`` when no game qualifies.
 
-    Chances are a mean over games where the stat is not null.  A conversion
-    rate is a ratio of sums over games whose chances are not null (not the mean
-    of per-game ratios), on the 0-1 scale.
+    Chances and the crf04/statsplus#564 fields are a mean over games where the
+    stat is not null.  A conversion rate is a ratio of sums over games whose
+    chances are not null (not the mean of per-game ratios), on the 0-1 scale.
     """
 
     def column(name):
@@ -162,6 +163,9 @@ def _tracking_averages(frame: pd.DataFrame) -> dict[str, float | None]:
         averages[conversion_name] = (
             round(float(made[tracked].sum() / total), 3) if tracked.any() and total > 0 else None
         )
+    for name in (*TRACKING_FIELD_COUNTS, *TRACKING_FRAME_MEASURES):
+        values = column(name).dropna()
+        averages[name] = round(float(values.mean()), 2) if len(values) else None
     return averages
 
 

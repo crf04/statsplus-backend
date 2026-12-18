@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import create_engine, inspect, text
 
 from app.migrations import run_migrations
-from app.services.player_tracking_repository import PlayerTrackingRepository
+from app.services.player_tracking_repository import FIELD_COLUMNS, PlayerTrackingRepository
 
 pytestmark = [pytest.mark.integration, pytest.mark.real_migrations]
 
@@ -48,7 +48,9 @@ def test_migration_078_creates_the_nullable_table_and_reruns_cleanly(engine):
         "oreb_chances",
         "dreb_chances",
         "potential_ast",
+        *FIELD_COLUMNS,
     }
+    assert {str(columns[name]["type"]) for name in ("dist_miles", "avg_speed")} == {"DOUBLE PRECISION"}
     assert run_migrations(engine).applied == ()
 
 
@@ -65,7 +67,13 @@ def test_replacing_a_game_twice_leaves_identical_rows_and_keeps_the_first_fetch_
     assert repository.replace_game(SEASON, "0022501192", date(2026, 4, 12), _rows(), LATER) is False
     assert stored() == first
     assert repository.for_player(SEASON, 1642266) == {
-        "0022501192": {"reb_chances": 2, "oreb_chances": 0, "dreb_chances": 2, "potential_ast": 2}
+        "0022501192": {
+            "reb_chances": 2,
+            "oreb_chances": 0,
+            "dreb_chances": 2,
+            "potential_ast": 2,
+            **dict.fromkeys(FIELD_COLUMNS),
+        }
     }
     assert repository.for_player(SEASON, 1629651)["0022501192"]["potential_ast"] is None
     assert repository.stored_game_ids(SEASON) == {"0022501192"}
@@ -79,8 +87,39 @@ def test_a_changed_value_replaces_the_game_whole(engine):
     assert repository.replace_game(SEASON, "0022501192", date(2026, 4, 12), changed, LATER) is True
 
     assert repository.for_players(SEASON, [1642266, 1629651]) == {
-        1642266: {"0022501192": {"reb_chances": 2, "oreb_chances": 0, "dreb_chances": 2, "potential_ast": 3}}
+        1642266: {
+            "0022501192": {
+                "reb_chances": 2,
+                "oreb_chances": 0,
+                "dreb_chances": 2,
+                "potential_ast": 3,
+                **dict.fromkeys(FIELD_COLUMNS),
+            }
+        }
     }
+
+
+def test_migration_092_adds_the_fields_to_stored_rows_and_a_refill_finds_only_those_games(engine):
+    repository = PlayerTrackingRepository(engine)
+    repository.replace_game(SEASON, "0022501192", date(2026, 4, 12), _rows(), FETCHED)
+    with engine.begin() as connection:
+        for name in FIELD_COLUMNS:
+            connection.execute(text(f"ALTER TABLE player_game_tracking DROP COLUMN {name}"))
+        connection.execute(text("DELETE FROM schema_migrations WHERE version = 92"))
+
+    assert run_migrations(engine).applied == ("092_player_tracking_fields",)
+    assert repository.game_ids_missing_fields(SEASON) == {"0022501192"}
+
+    walter = {**_rows()[0], "touches": 22, "dist_miles": 1.8, "avg_speed": 4.5}
+    assert repository.replace_game(SEASON, "0022501192", date(2026, 4, 12), [walter], LATER) is True
+    assert repository.game_ids_missing_fields(SEASON) == set()
+    stored = repository.for_player(SEASON, 1642266)["0022501192"]
+    assert (stored["touches"], stored["dist_miles"], stored["avg_speed"], stored["passes_made"]) == (
+        22,
+        1.8,
+        4.5,
+        None,
+    )
 
 
 def test_overlapping_writers_of_one_game_neither_raise_nor_duplicate(engine):

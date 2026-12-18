@@ -2,8 +2,8 @@
 
 A game is written whole in one transaction, so collecting it twice leaves
 identical rows (a rerun that finds the same values does not even touch
-``fetched_at``) and a crash never leaves half a game.  Reads return the four
-nullable counts by (game, player); the caller joins them onto game-log rows.
+``fetched_at``) and a crash never leaves half a game.  Reads return the
+nullable values by (game, player); the caller joins them onto game-log rows.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import delete, insert, select, text, update
+from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.engine import Connection, Engine
 
 from app.models.player_tracking import PlayerGameTracking, PlayerTrackingAttempt
@@ -20,7 +20,25 @@ from app.services.request_reads import read_connection
 
 _TABLE = PlayerGameTracking.__table__
 _ATTEMPTS = PlayerTrackingAttempt.__table__
-VALUE_COLUMNS = ("reb_chances", "oreb_chances", "dreb_chances", "potential_ast")
+#: Columns stored since migration 092 (crf04/statsplus#564); a game whose rows
+#: hold none of them was collected before it and is due a refill.
+FIELD_COLUMNS = (
+    "touches",
+    "passes_made",
+    "passes_received",
+    "secondary_ast",
+    "ft_ast",
+    "ast_pts_created",
+    "contested_fgm",
+    "contested_fga",
+    "uncontested_fgm",
+    "uncontested_fga",
+    "rim_dfgm",
+    "rim_dfga",
+    "dist_miles",
+    "avg_speed",
+)
+VALUE_COLUMNS = ("reb_chances", "oreb_chances", "dreb_chances", "potential_ast", *FIELD_COLUMNS)
 
 
 class PlayerTrackingRepository:
@@ -37,13 +55,13 @@ class PlayerTrackingRepository:
         rows: Sequence[Mapping[str, Any]],
         fetched_at: datetime,
     ) -> bool:
-        """Store ``rows`` (``player_id`` plus the four counts) for one game.
+        """Store ``rows`` (``player_id`` plus ``VALUE_COLUMNS`` values) for one game.
 
-        Returns ``False`` and writes nothing when the game already holds
-        exactly these values.
+        A value a row leaves out is stored as ``NULL``.  Returns ``False`` and
+        writes nothing when the game already holds exactly these values.
         """
 
-        wanted = {int(row["player_id"]): {name: row[name] for name in VALUE_COLUMNS} for row in rows}
+        wanted = {int(row["player_id"]): {name: row.get(name) for name in VALUE_COLUMNS} for row in rows}
         with self.engine.begin() as connection:
             if connection.dialect.name == "postgresql":
                 # Serialize writers of one game (cron against a backfill): the
@@ -113,17 +131,30 @@ class PlayerTrackingRepository:
                 )
             }
 
+    def game_ids_missing_fields(self, season: str) -> set[str]:
+        """Stored games of ``season`` whose rows hold no ``FIELD_COLUMNS`` value at all."""
+
+        filled = sum(func.count(_TABLE.c[name]) for name in FIELD_COLUMNS)
+        statement = (
+            select(_TABLE.c.game_id)
+            .where(_TABLE.c.season == season)
+            .group_by(_TABLE.c.game_id)
+            .having(filled == 0)
+        )
+        with self.engine.connect() as connection:
+            return {row[0] for row in connection.execute(statement)}
+
     def for_players(
         self,
         season: str,
         player_ids: Iterable[int],
         *,
         connection: Connection | None = None,
-    ) -> dict[int, dict[str, dict[str, int | None]]]:
+    ) -> dict[int, dict[str, dict[str, int | float | None]]]:
         """``{player_id: {game_id: {reb_chances, ...}}}``; absent games are not listed."""
 
         ids = sorted({int(player_id) for player_id in player_ids})
-        found: dict[int, dict[str, dict[str, int | None]]] = {}
+        found: dict[int, dict[str, dict[str, int | float | None]]] = {}
         if not ids:
             return found
         statement = select(
@@ -138,8 +169,8 @@ class PlayerTrackingRepository:
 
     def for_player(
         self, season: str, player_id: int, *, connection: Connection | None = None
-    ) -> dict[str, dict[str, int | None]]:
+    ) -> dict[str, dict[str, int | float | None]]:
         return self.for_players(season, [player_id], connection=connection).get(int(player_id), {})
 
 
-__all__ = ["VALUE_COLUMNS", "PlayerTrackingRepository"]
+__all__ = ["FIELD_COLUMNS", "VALUE_COLUMNS", "PlayerTrackingRepository"]

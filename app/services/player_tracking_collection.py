@@ -1,16 +1,19 @@
-"""Collect rebound chances and potential assists for served regular-season games.
+"""Collect player-tracking values for served regular-season games.
 
-Rebound chances come from ``boxscoreplayertrackv3`` (one call per game),
-potential assists from the Passing day feed of ``leaguedashptstats`` (one call
-per game day, matched to games by player and date).  Every run reconciles: it
-collects each completed regular-season game of the season with no stored
-tracking rows, so a game whose tracking is not published yet (``pending``) is
-picked up by a later run (crf04/statsplus#349).
+Rebound chances, touches, secondary and free-throw assists, contested and
+rim-defended shots, distance and speed come from ``boxscoreplayertrackv3``
+(one call per game); potential assists, passes and assist points created from
+the Passing day feed of ``leaguedashptstats`` (one call per game day, matched
+to games by player and date).  Every run reconciles: it collects each
+completed regular-season game of the season with no stored tracking rows, so a
+game whose tracking is not published yet (``pending``) is picked up by a later
+run (crf04/statsplus#349).  A ``refill`` run instead re-reads stored games
+holding none of the values added in crf04/statsplus#564.
 
 A game is stored only once both feeds have published for it: the box score has
 a player with minutes, and the day feed lists at least one of those players.
-A player missing from the day feed stores ``potential_ast = NULL``, never 0.
-One game's failure never blocks another.
+A value a feed does not return, or a player missing from the day feed, stores
+``NULL``, never 0.  One game's failure never blocks another.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from app.domain.nba_events import (
 from app.domain.slate_time import slate_date_for_instant
 from app.domain.utc import parse_utc_iso
 from app.errors import sanitize_public_value
+from app.providers.nba_tracking import BOX_TRACK_COUNTS, BOX_TRACK_MEASURES, DAY_PASSING_COUNTS
 from app.utils.telemetry import ProviderResponseError
 
 logger = logging.getLogger(__name__)
@@ -73,9 +77,13 @@ class PlayerTrackingCollectionService:
         max_games: int | None = None,
         throttle_seconds: float = 0.0,
         game_ids: Iterable[str] | None = None,
+        refill: bool = False,
     ) -> dict[str, Any]:
         eligible = self._eligible(season)
-        if game_ids is None:
+        if refill:
+            missing = self.repository.game_ids_missing_fields(season)
+            pending = [game_id for game_id in eligible if game_id in missing]
+        elif game_ids is None:
             stored = self.repository.stored_game_ids(season)
             attempts = self.repository.attempts(season)
             pending = [game_id for game_id in eligible if game_id not in stored]
@@ -92,20 +100,20 @@ class PlayerTrackingCollectionService:
         unchanged: list[str] = []
         not_published: list[str] = []
         failed: list[dict[str, str]] = []
-        day_feeds: dict[date, dict[int, int | None]] = {}
+        day_feeds: dict[date, dict[int, dict[str, int | None]]] = {}
         for index, game_id in enumerate(batch):
             if index and throttle_seconds:
                 self._sleep(throttle_seconds)
             game_date = eligible[game_id]
             try:
-                box = self.provider.fetch_game_rebound_chances(game_id)
+                box = self.provider.fetch_game_player_track(game_id)
                 played = [player_id for player_id, line in box.items() if line["minutes"]]
                 if not played:
                     not_published.append(game_id)
                     self.repository.record_attempt(season, game_id, "not_published", self._clock())
                     continue
                 if game_date not in day_feeds:
-                    day_feeds[game_date] = self.provider.fetch_day_potential_assists(season, game_date)
+                    day_feeds[game_date] = self.provider.fetch_day_passing(season, game_date)
             except (OSError, ProviderResponseError, ValueError) as error:
                 logger.warning("tracking fetch failed for %s: %s", game_id, error)
                 failed.append({"game_id": game_id, "error": sanitize_public_value(str(error))})
@@ -119,10 +127,8 @@ class PlayerTrackingCollectionService:
             rows = [
                 {
                     "player_id": player_id,
-                    "reb_chances": line["total"],
-                    "oreb_chances": line["offensive"],
-                    "dreb_chances": line["defensive"],
-                    "potential_ast": day.get(player_id),
+                    **{column: line.get(column) for column in (*BOX_TRACK_COUNTS, *BOX_TRACK_MEASURES)},
+                    **{column: day.get(player_id, {}).get(column) for column in DAY_PASSING_COUNTS},
                 }
                 for player_id, line in box.items()
             ]

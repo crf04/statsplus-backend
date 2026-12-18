@@ -153,6 +153,23 @@ def _player_frame(
     return _recency_frame(derive_game_log_frame(frame, round_minutes=True))
 
 
+#: Frame column to stored tracking column for the counts stored since
+#: crf04/statsplus#564; each average is a plain mean over games with a value.
+TRACKING_FIELD_COUNTS = {
+    "TOUCHES": "touches",
+    "PASSES_MADE": "passes_made",
+    "PASSES_RECEIVED": "passes_received",
+    "SECONDARY_AST": "secondary_ast",
+    "FT_AST": "ft_ast",
+    "AST_PTS_CREATED": "ast_pts_created",
+    "CONTESTED_FGM": "contested_fgm",
+    "CONTESTED_FGA": "contested_fga",
+    "UNCONTESTED_FGM": "uncontested_fgm",
+    "UNCONTESTED_FGA": "uncontested_fga",
+    "RIM_DFGM": "rim_dfgm",
+    "RIM_DFGA": "rim_dfga",
+}
+
 #: Frame column to stored tracking column.  Whole counts or null, never 0 for
 #: a value that was not collected, so the columns use pandas' nullable integer.
 TRACKING_FRAME_COLUMNS = {
@@ -160,7 +177,12 @@ TRACKING_FRAME_COLUMNS = {
     "OREB_CHANCES": "oreb_chances",
     "DREB_CHANCES": "dreb_chances",
     "POTENTIAL_AST": "potential_ast",
+    **TRACKING_FIELD_COUNTS,
 }
+
+#: The decimal measures (crf04/statsplus#564), nullable floats, averaged like
+#: ``TRACKING_FIELD_COUNTS``.
+TRACKING_FRAME_MEASURES = {"DIST_MILES": "dist_miles", "AVG_SPEED": "avg_speed"}
 
 
 #: Per-game 0-1 conversion rates: (column, made, chances).  Null when the
@@ -171,14 +193,15 @@ CONVERSION_FRAME_COLUMNS = (
 )
 
 
-def _with_tracking(frame: pd.DataFrame, tracking: dict[str, dict[str, int | None]]) -> pd.DataFrame:
+def _with_tracking(frame: pd.DataFrame, tracking: dict[str, dict[str, int | float | None]]) -> pd.DataFrame:
     game_ids = frame["GAME_ID"] if "GAME_ID" in frame else pd.Series([], dtype=object)
-    for column, stored in TRACKING_FRAME_COLUMNS.items():
-        frame[column] = pd.Series(
-            [(tracking.get(game_id) or {}).get(stored) for game_id in game_ids],
-            index=frame.index,
-            dtype="Int64",
-        )
+    for columns, dtype in ((TRACKING_FRAME_COLUMNS, "Int64"), (TRACKING_FRAME_MEASURES, "Float64")):
+        for column, stored in columns.items():
+            frame[column] = pd.Series(
+                [(tracking.get(game_id) or {}).get(stored) for game_id in game_ids],
+                index=frame.index,
+                dtype=dtype,
+            )
     for conversion, made, chances in CONVERSION_FRAME_COLUMNS:
         denominator = frame[chances].astype("Float64")
         frame[conversion] = frame[made].astype("Float64") / denominator.where(denominator != 0)

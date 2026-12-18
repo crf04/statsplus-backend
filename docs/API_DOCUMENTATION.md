@@ -3568,8 +3568,37 @@ player-tracking counts, each an integer or `null`:
   is `null` when no game qualifies.
 * `python scripts/tracking_refresh.py --season <season> [--season ...]
   --database-url "$DATABASE_URL" [--max-games N] [--throttle SECONDS]
-  [--game-id ID]` collects every completed regular-season game without stored
+  [--game-id ID | --refill]` collects every completed regular-season game without stored
   tracking (see "Player tracking" in [ARCHITECTURE.md](ARCHITECTURE.md)).
+
+Further tracking values (crf04/statsplus#564), from the same two calls; each
+row carries every key below, `null` when not collected (a game stored before
+migration 092 until a refill re-reads it, or a player absent from the feed),
+never `0`:
+
+| Key | Source | Meaning |
+| --- | --- | --- |
+| `TOUCHES` | box track `touches` | touches |
+| `PASSES_MADE` | day Passing `PASSES_MADE` | passes made |
+| `PASSES_RECEIVED` | day Passing `PASSES_RECEIVED` | passes received |
+| `SECONDARY_AST` | box track `secondaryAssists` | secondary assists |
+| `FT_AST` | box track `freeThrowAssists` | free-throw assists |
+| `AST_PTS_CREATED` | day Passing `AST_PTS_CREATED` | points created by assists |
+| `CONTESTED_FGM`, `CONTESTED_FGA` | box track `contestedFieldGoals*` | contested shots |
+| `UNCONTESTED_FGM`, `UNCONTESTED_FGA` | box track `uncontestedFieldGoals*` | uncontested shots |
+| `RIM_DFGM`, `RIM_DFGA` | box track `defendedAtRimFieldGoals*` | shots defended at the rim |
+| `DIST_MILES` | box track `distance` | miles run |
+| `AVG_SPEED` | box track `speed` | average speed, mph |
+
+* `DIST_MILES` and `AVG_SPEED` are JSON numbers with decimals; the rest are
+  integers.
+* Both `averages` and `season_averages` carry every key: the mean over games
+  where the value is not `null` (2 decimals), `null` when no game has one.
+* Each is a `self_filters` stat (`=min,max`); a `null` value fails any range.
+* `--refill` re-reads the stored games of each `--season` whose rows hold none
+  of these values, oldest first, bounded by `--max-games`, reusing one Passing
+  day-feed request per date. A game the feeds fill is no longer a candidate,
+  so a second run reads and writes nothing.
 
 Closing line (crf04/statsplus#216): every `game_logs` row carries
 `closing_line`, the player's closing **points** line for that game, or `null`:
@@ -3845,7 +3874,7 @@ Query parameters:
 | `season_filter` | No | Canonical NBA season in `YYYY-YY` form, with `YY` equal to the following calendar year's final two digits (for example, `2024-25`). Whitespace is trimmed. Default is the current season. A season before the active Publication's season is read from that season's latest retained, unrevoked, unretired Publication (the seasons [`GET /api/games/seasons`](#get-seasons) lists): the logs, averages, `season_game_count`, Diets, rankings and `provenance` all come from that one retained generation. A revoked, retired, pruned or projection-less season, or a disabled stream, reads no games with an unavailable `provenance` entry. The active season and an omitted `season_filter` are unchanged. An explicit `season_filter` is a Selected Season (crf04/statsplus#330): the response adds `season_context: {selected_season, published_season}`, and the season after the Published Season reads its held candidates as if the Season Cutover had run, with no Readiness Rule (game logs and every family from its candidate however few games each team has played, crf04/statsplus#386; a family with no servable candidate, Last 15 included until a window of the selected season serves, from its previous season labelled `prior_season`; `provenance.generation[].status` may be `candidate`). A selected season that is not offered (the next season before `GET /api/games/seasons` lists it, or any later one) is `503 season_unavailable` with `details: {selected_season, published_season}`, never another season's answer |
 | `playstyle_RTG_min` | No | Finite numeric lower bound on `PLAYTYPE_RTG`. Default `0` |
 | `playstyle_RTG_max` | No | Finite numeric upper bound on `PLAYTYPE_RTG`. Default `200` |
-| `self_filters[STAT]` | No | Ordered inclusive stat range as `min,max` (normalized to a typed `between` filter); repeat the parameter to combine multiple constraints for one stat. Supported stats include `MIN`, `PTS`, `REB`, `AST`, `FGM`, `FGA`, `FG_PCT`, `FG3M`, `FG3A`, `FG2M`, `FG2A`, `FTM`, `FTA`, `OREB`, `DREB`, `TOV`, `STL`, `BLK`, `PF`, `PRA`, `PA`, `PR`, `RA`, `STKS`, `FD_PTS`, `USG_PCT` (0-100), `REB_CHANCES`, `POTENTIAL_AST`, `REB_CONV_PCT` and `AST_CONV_PCT` (both 0-1). `PLUS_MINUS` is not supported per the #66 contract amendment |
+| `self_filters[STAT]` | No | Ordered inclusive stat range as `min,max` (normalized to a typed `between` filter); repeat the parameter to combine multiple constraints for one stat. Supported stats include `MIN`, `PTS`, `REB`, `AST`, `FGM`, `FGA`, `FG_PCT`, `FG3M`, `FG3A`, `FG2M`, `FG2A`, `FTM`, `FTA`, `OREB`, `DREB`, `TOV`, `STL`, `BLK`, `PF`, `PRA`, `PA`, `PR`, `RA`, `STKS`, `FD_PTS`, `USG_PCT` (0-100), `REB_CHANCES`, `POTENTIAL_AST`, `REB_CONV_PCT` and `AST_CONV_PCT` (both 0-1), and the tracking values `TOUCHES`, `PASSES_MADE`, `PASSES_RECEIVED`, `SECONDARY_AST`, `FT_AST`, `AST_PTS_CREATED`, `CONTESTED_FGM`, `CONTESTED_FGA`, `UNCONTESTED_FGM`, `UNCONTESTED_FGA`, `RIM_DFGM`, `RIM_DFGA`, `DIST_MILES` and `AVG_SPEED`. `PLUS_MINUS` is not supported per the #66 contract amendment |
 
 Example:
 
@@ -7912,7 +7941,7 @@ self_filters[STAT]=min,max
 self_filters[STAT]=min,max
 ```
 
-Supported stats include `MIN`, `PTS`, `REB`, `AST`, `FGM`, `FGA`, `FG_PCT`, `FG3M`, `FG3A`, `FG2M`, `FG2A`, `FTM`, `FTA`, `OREB`, `DREB`, `TOV`, `STL`, `BLK`, `PF`, `PRA`, `PA`, `PR`, `RA`, `STKS`, `FD_PTS`, `USG_PCT` (0-100), `REB_CHANCES`, `POTENTIAL_AST`, `REB_CONV_PCT` and `AST_CONV_PCT` (both 0-1). `PLUS_MINUS` is not supported per the #66 contract amendment.
+Supported stats include `MIN`, `PTS`, `REB`, `AST`, `FGM`, `FGA`, `FG_PCT`, `FG3M`, `FG3A`, `FG2M`, `FG2A`, `FTM`, `FTA`, `OREB`, `DREB`, `TOV`, `STL`, `BLK`, `PF`, `PRA`, `PA`, `PR`, `RA`, `STKS`, `FD_PTS`, `USG_PCT` (0-100), `REB_CHANCES`, `POTENTIAL_AST`, `REB_CONV_PCT` and `AST_CONV_PCT` (both 0-1), and the tracking values `TOUCHES`, `PASSES_MADE`, `PASSES_RECEIVED`, `SECONDARY_AST`, `FT_AST`, `AST_PTS_CREATED`, `CONTESTED_FGM`, `CONTESTED_FGA`, `UNCONTESTED_FGM`, `UNCONTESTED_FGA`, `RIM_DFGM`, `RIM_DFGA`, `DIST_MILES` and `AVG_SPEED`. `PLUS_MINUS` is not supported per the #66 contract amendment.
 
 The query-string form is retained for compatibility and means an inclusive
 `between` comparison. Natural-language and typed executor inputs use an

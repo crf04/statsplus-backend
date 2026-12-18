@@ -3,10 +3,13 @@
 Three ``stats.nba.com`` endpoints, all sent with ``nba_api``'s standard
 ``STATS_HEADERS`` (hand-written headers time out from Railway):
 
-* ``boxscoreplayertrackv3``, one call per game: ``reboundChances*`` for every
-  player the box score lists, 0-rebound players included;
+* ``boxscoreplayertrackv3``, one call per game: ``reboundChances*``, touches,
+  secondary and free-throw assists, contested, uncontested and rim-defended
+  shots, distance and speed (``BOX_TRACK_COUNTS``, ``BOX_TRACK_MEASURES``) for
+  every player the box score lists, 0-rebound players included;
 * ``leaguedashptstats`` (Passing, Totals), one call per game day: one GP=1 row
-  per player who played that day, with ``POTENTIAL_AST``;
+  per player who played that day, with ``POTENTIAL_AST``, passes made and
+  received and assist points created (``DAY_PASSING_COUNTS``);
 * ``boxscoretraditionalv3``, one call per game: NBA's official box score, the
   counts sportsbooks settle on, with next-day stat corrections that PBP Stats,
   NBA LiveData and even ``playergamelogs`` can miss (crf04/statsplus-backend#763).
@@ -31,6 +34,31 @@ from app.utils.telemetry import ProviderResponseError
 ATTEMPTS = 4
 BACKOFF_SECONDS = 2.0
 TIMEOUT_SECONDS = 30
+
+#: Stored tracking column -> ``boxscoreplayertrackv3`` whole-count statistic.
+BOX_TRACK_COUNTS = {
+    "reb_chances": "reboundChancesTotal",
+    "oreb_chances": "reboundChancesOffensive",
+    "dreb_chances": "reboundChancesDefensive",
+    "touches": "touches",
+    "secondary_ast": "secondaryAssists",
+    "ft_ast": "freeThrowAssists",
+    "contested_fgm": "contestedFieldGoalsMade",
+    "contested_fga": "contestedFieldGoalsAttempted",
+    "uncontested_fgm": "uncontestedFieldGoalsMade",
+    "uncontested_fga": "uncontestedFieldGoalsAttempted",
+    "rim_dfgm": "defendedAtRimFieldGoalsMade",
+    "rim_dfga": "defendedAtRimFieldGoalsAttempted",
+}
+#: Stored tracking column -> ``boxscoreplayertrackv3`` decimal statistic.
+BOX_TRACK_MEASURES = {"dist_miles": "distance", "avg_speed": "speed"}
+#: Stored tracking column -> ``leaguedashptstats`` Passing header.
+DAY_PASSING_COUNTS = {
+    "potential_ast": "POTENTIAL_AST",
+    "passes_made": "PASSES_MADE",
+    "passes_received": "PASSES_RECEIVED",
+    "ast_pts_created": "AST_PTS_CREATED",
+}
 
 #: Ledger stat name -> ``boxscoretraditionalv3`` player statistic.
 BOX_SCORE_STATS = {
@@ -80,8 +108,8 @@ class NBATrackingProvider:
         self._pace_lock = threading.Lock()
         self._next_box_score: float | None = None
 
-    def fetch_game_rebound_chances(self, game_id: str) -> dict[int, dict[str, int | None]]:
-        """``{player_id: {"minutes", "total", "offensive", "defensive"}}`` for one game.
+    def fetch_game_player_track(self, game_id: str) -> dict[int, dict[str, int | float | None]]:
+        """``{player_id: {"minutes", *BOX_TRACK_COUNTS, *BOX_TRACK_MEASURES}}`` for one game.
 
         An empty mapping means the game's tracking is not published yet.
         """
@@ -104,8 +132,8 @@ class NBATrackingProvider:
         )
         return parse_box_score_player_track(payload)
 
-    def fetch_day_potential_assists(self, season: str, day: date) -> dict[int, int | None]:
-        """``{player_id: POTENTIAL_AST}`` for every player who played on ``day``."""
+    def fetch_day_passing(self, season: str, day: date) -> dict[int, dict[str, int | None]]:
+        """``{player_id: {*DAY_PASSING_COUNTS}}`` for every player who played on ``day``."""
 
         from nba_api.stats.endpoints import LeagueDashPtStats
 
@@ -185,21 +213,30 @@ def _count(value: Any) -> int | None:
     return int(value)
 
 
-def parse_box_score_player_track(payload: Any) -> dict[int, dict[str, int | None]]:
-    """Per-player rebound chances from a ``boxscoreplayertrackv3`` document."""
+def _measure(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value < float("inf"):
+        return None
+    return float(value)
+
+
+def parse_box_score_player_track(payload: Any) -> dict[int, dict[str, int | float | None]]:
+    """Per-player tracking values from a ``boxscoreplayertrackv3`` document.
+
+    A statistic the document leaves out, or one that is not a non-negative
+    number, is ``None`` (not collected), never 0.
+    """
 
     box = payload.get("boxScorePlayerTrack") if isinstance(payload, dict) else None
     if not isinstance(box, dict):
         raise ProviderResponseError("boxscoreplayertrackv3 has no boxScorePlayerTrack document")
-    players: dict[int, dict[str, int | None]] = {}
+    players: dict[int, dict[str, int | float | None]] = {}
     for side in ("homeTeam", "awayTeam"):
         for player in (box.get(side) or {}).get("players") or []:
             stats = player.get("statistics") or {}
             players[int(player["personId"])] = {
                 "minutes": _minutes_played(stats.get("minutes")),
-                "total": _count(stats.get("reboundChancesTotal")),
-                "offensive": _count(stats.get("reboundChancesOffensive")),
-                "defensive": _count(stats.get("reboundChancesDefensive")),
+                **{column: _count(stats.get(field)) for column, field in BOX_TRACK_COUNTS.items()},
+                **{column: _measure(stats.get(field)) for column, field in BOX_TRACK_MEASURES.items()},
             }
     return players
 
@@ -253,22 +290,37 @@ def _minutes_played(value: Any) -> int:
         return 0
 
 
-def parse_day_passing(payload: Any) -> dict[int, int | None]:
-    """``{player_id: POTENTIAL_AST}`` from a ``leaguedashptstats`` Passing document."""
+def parse_day_passing(payload: Any) -> dict[int, dict[str, int | None]]:
+    """``{player_id: {*DAY_PASSING_COUNTS}}`` from a ``leaguedashptstats`` Passing document.
+
+    ``PLAYER_ID`` and ``POTENTIAL_AST`` are required; a missing optional
+    header leaves its column ``None`` for every player.
+    """
 
     sets = payload.get("resultSets") if isinstance(payload, dict) else None
     if not sets:
         raise ProviderResponseError("leaguedashptstats has no result set")
     headers = sets[0]["headers"]
-    try:
-        id_index, pot_index = headers.index("PLAYER_ID"), headers.index("POTENTIAL_AST")
-    except ValueError as error:
-        raise ProviderResponseError("leaguedashptstats Passing lacks PLAYER_ID or POTENTIAL_AST") from error
-    return {int(row[id_index]): _count(row[pot_index]) for row in sets[0]["rowSet"]}
+    if "PLAYER_ID" not in headers or "POTENTIAL_AST" not in headers:
+        raise ProviderResponseError("leaguedashptstats Passing lacks PLAYER_ID or POTENTIAL_AST")
+    id_index = headers.index("PLAYER_ID")
+    indexes = {
+        column: headers.index(field) for column, field in DAY_PASSING_COUNTS.items() if field in headers
+    }
+    return {
+        int(row[id_index]): {
+            column: _count(row[indexes[column]]) if column in indexes else None
+            for column in DAY_PASSING_COUNTS
+        }
+        for row in sets[0]["rowSet"]
+    }
 
 
 __all__ = [
     "BOX_SCORE_STATS",
+    "BOX_TRACK_COUNTS",
+    "BOX_TRACK_MEASURES",
+    "DAY_PASSING_COUNTS",
     "NBATrackingProvider",
     "parse_box_score_player_track",
     "parse_box_score_traditional",
