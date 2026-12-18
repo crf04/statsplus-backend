@@ -6717,6 +6717,15 @@ three shapes:
   total minutes, and efficiency stats (`FG%`, `3P%`, `TS%`, `PTS/FGA`) are
   ratios of season totals, percentages scaled to 0-100. It is read from the same
   season as the Diet shares.
+- An Average may also name one of the catalogue's 20 play-by-play codes
+  (`xEFG%` through `REC_BLK`, crf04/statsplus#563). Its value is the game logs'
+  `season_averages` value for the matching `PBP_*` key: the mean over the
+  Regular Season games that carry it, and for `UAST_FG%` and `AND1%` the ratio
+  of sums over the made field goals of the games that carry it. `xEFG%`,
+  `UAST_FG%` and `AND1%` are scaled to 0-100. A player with no play-by-play
+  game does not fit (never read as 0), and the minimum-games thin rule counts
+  only games with play-by-play. These codes are Qualifier-only: they add no
+  Target column, and `stat_preferences` refuses them.
 
 The rest of this list describes a Diet Qualifier:
 
@@ -7063,7 +7072,8 @@ Matchup's own order (Season scoring descending, canonical id breaking ties).
 - `season_averages` holds the player's Regular Season average for every Target
   stat catalogue key, computed as the Backtest computes a season value, so a
   fit can show whichever stat its Target is graded by. A value is `null`
-  without a season log. A client reading an older response with neither field
+  without a season log, and a play-by-play code's is `null` without a
+  play-by-play game. A client reading an older response with neither field
   shows `season_scoring`. The log, like each `position`, is the Evidence season
   the Matchup rows were composed in (the selected `season`), not `as_of.season`,
   which names the Published Season, and it is read from the same capture as the
@@ -7784,7 +7794,8 @@ linked frontend issues crf04/statsplus-frontend#101 (baselines) and #102
 
 Create, PATCH, and preview accept nullable `stat_preferences`:
 `{"columns":["PTS/36","TS%"],"graded_by":"PTS/36"}`. Columns must be a
-non-empty list from [the shared catalogue](contracts/target-stat-catalogue.json)
+non-empty list from [the shared catalogue](contracts/target-stat-catalogue.json),
+less its play-by-play codes, which are Average Qualifier stats only,
 and the grading key must occur in the columns; invalid values return
 `400 invalid_input`. Duplicate columns normalize to their first occurrence.
 The exact uppercase keys use `/36` for per-36; `SB` denotes steals plus blocks.
