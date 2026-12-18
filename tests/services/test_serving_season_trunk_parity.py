@@ -139,6 +139,11 @@ def _without_serving_season_keys(responses: dict) -> dict:
     stripped["matchup"].pop("game_context", None)
     for game in stripped["edges"]["games"]:
         game.pop("leaders", None)
+    # Added after the trunk golden was recorded (crf04/statsplus#565).
+    for game in stripped["slate"]["games"]:
+        for side in ("away_team", "home_team"):
+            game[side].pop("posted_player_count", None)
+            game[side].pop("injured", None)
     for player in stripped["matchup"]["players"]:
         player.pop("last_five_games", None)
         player.pop("season_averages", None)

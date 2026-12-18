@@ -689,7 +689,8 @@ def build_dependencies(
         ),
         event_catalog=event_catalog_service,
         snapshot_repository=injury_snapshot_repository,
-        athlete_catalog=athlete_catalog_service,
+        # Names the Slate's injured players, read for those ids alone.
+        athlete_catalog=AthleteCatalogReader(engine) if athlete_catalog_service is not None else None,
         settings=settings,
         enabled=settings.features.injury_report_enabled,
     )
@@ -702,15 +703,6 @@ def build_dependencies(
     # and the slate edges, so a process captures each generation once and the
     # Slate names the families its games' Matchups read (#422, #552).
     snapshot_reuse = PublicationSnapshotReuse()
-    slate_service = SlateService(
-        event_catalog_service,
-        settings=settings,
-        player_pool=slate_player_pool,
-        injuries=matchup_injury_service,
-        injury_counts=injury_listing_service,
-        publication_reader=research_publications,
-        matchup_snapshot=lambda reader: capture_matchup_labels(settings, reader, snapshot_reuse),
-    )
     from app.services.game_logs_source import (
         StoredGameLogsSource,
     )
@@ -841,6 +833,17 @@ def build_dependencies(
         settings=settings,
         athlete_catalog=athlete_catalog_reader,
         engine=engine,
+    )
+    slate_service = SlateService(
+        event_catalog_service,
+        settings=settings,
+        player_pool=slate_player_pool,
+        injuries=matchup_injury_service,
+        injury_counts=injury_listing_service,
+        injured_players=injury_listing_service,
+        posted_players=slate_board_service,
+        publication_reader=research_publications,
+        matchup_snapshot=lambda reader: capture_matchup_labels(settings, reader, snapshot_reuse),
     )
     user_service = UserService(
         engine,

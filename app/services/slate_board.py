@@ -14,6 +14,7 @@ With ``moves`` it also reads the books' line history for the market
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -256,6 +257,43 @@ class SlateBoardService:
             board["moves_sources"] = history_books
             board["pulled"] = pulled
         return board
+
+    def posted_player_counts(
+        self, events: Sequence[Mapping[str, Any]], season: str
+    ) -> dict[tuple[str, str], int] | None:
+        """Distinct players per ``(game_id, tricode)`` the board posts in any market.
+
+        The pool, the book quotes and the off-pool athletes are read once for
+        every game and market.  ``None`` when no line source has been read for
+        the games: no provider polled them and no book quotes them.
+        """
+
+        game_ids = [str(event["nba_game_id"]) for event in events]
+        with request_read_scope(self._engine, repeatable_read=True) as (connection, _session):
+            pool = self._pool(season, game_ids, connection)
+            quotes = (
+                []
+                if self.sportsbook_reader is None or not game_ids
+                else self.sportsbook_reader.latest_quotes(game_ids, connection=connection)
+            )
+            postings = _Postings(
+                events,
+                pool,
+                {},
+                quotes,
+                team=None,
+                sources=None,
+                athletes=lambda player_ids: self._athletes(season, player_ids, connection),
+            )
+        polled = any(state.get("retrieved_at") for state in pool.freshness.get("providers", {}).values())
+        if not polled and not quotes:
+            return None
+        posted = {
+            (posting.game_id, posting.team, posting.player_id)
+            for market in self.markets
+            for posting in postings.of(market)[0]
+        }
+        return dict(Counter((game_id, team) for game_id, team, _player in posted))
 
     def _pulled(
         self,

@@ -116,7 +116,11 @@ def get_slate():
     """Return the persisted current-season slate for one ET calendar date."""
     service = selected(slate_service, "slate", season_argument())
     with season_refusals():
-        return jsonify(service.get_slate(request.args.get("date"), fallback=request.args.get("fallback")))
+        return jsonify(
+            service.get_slate(
+                request.args.get("date"), fallback=request.args.get("fallback"), team_columns=True
+            )
+        )
 
 
 @game_bp.route("/slate/edges", methods=["GET"])

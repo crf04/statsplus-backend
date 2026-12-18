@@ -670,6 +670,23 @@ or `null` when no report is stored for the game or `INJURY_REPORT_ENABLED` is
 off. It reads the same stored snapshots as [Get Injuries](#get-injuries) and
 never starts a provider request.
 
+Each team object also carries two fields for the home ticker (crf04/statsplus#565):
+
+- `posted_player_count`: the distinct players on the team with at least one
+  line for this game in any market from any source, the same rows
+  [Get Board](#get-board) serves. `0` when the team has none; `null` when no
+  line source has been read for the date (no provider polled its games and no
+  book quotes them).
+- `injured`: the team's players on the game's stored injury report whose status
+  is `Out`, `Doubtful` or `Questionable` and whose regular-season average
+  minutes are at least 15: this season's when he has played this season, else
+  last season's, counting every team he played for (as in
+  [Get Injuries](#get-injuries)). A player with neither, or whose report name
+  did not resolve, is left out. Each entry is `{player_id, name, status}`, with
+  the Athlete Catalog's name, ordered by minutes high to low, then name. `[]`
+  when a report is stored and nobody qualifies; `null` when no report is stored
+  for the game, as for `injury_counts`.
+
 The response also carries the shared [`provenance`](#response-provenance)
 block: an empty `generation` and the `schedule`, `pool` and `injuries` sources.
 
@@ -715,13 +732,19 @@ no game.
         "team_id": 1610612747,
         "tricode": "LAL",
         "name": "Los Angeles Lakers",
-        "targetable_player_count": 4
+        "targetable_player_count": 4,
+        "posted_player_count": 6,
+        "injured": [
+          { "player_id": 2544, "name": "LeBron James", "status": "Questionable" }
+        ]
       },
       "home_team": {
         "team_id": 1610612759,
         "tricode": "SAS",
         "name": "San Antonio Spurs",
-        "targetable_player_count": 3
+        "targetable_player_count": 3,
+        "posted_player_count": 0,
+        "injured": []
       },
       "scheduled_at": "2026-01-03T00:00:00+00:00",
       "projection_state": {
