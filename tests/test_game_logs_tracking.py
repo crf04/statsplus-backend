@@ -184,7 +184,15 @@ def test_a_batched_read_without_tracking_reads_none_and_keeps_every_other_column
     bare = source.get_players_logs([seasons.bt.LEBRON], NEW, tracking=False)[seasons.bt.LEBRON]
 
     assert reads == []
-    gone = ["REB_CHANCES", "OREB_CHANCES", "DREB_CHANCES", "POTENTIAL_AST", "REB_CONV_PCT", "AST_CONV_PCT"]
+    gone = [
+        "REB_CHANCES",
+        "OREB_CHANCES",
+        "DREB_CHANCES",
+        "POTENTIAL_AST",
+        "REB_CONV_PCT",
+        "AST_CONV_PCT",
+        *FIELDS,
+    ]
     assert sorted(set(tracked.columns) - set(bare.columns)) == sorted(gone)
     pd.testing.assert_frame_equal(bare, tracked.drop(columns=gone))
 
@@ -328,3 +336,86 @@ def test_a_date_to_cutoff_bounds_both_averages_to_the_season_so_far(conversion_w
     for block in (body["averages"][0], body["season_averages"][0]):
         assert (block["REB_CHANCES"], block["REB_CONV_PCT"]) == (10.0, 0.5)
         assert (block["POTENTIAL_AST"], block["AST_CONV_PCT"]) == (4.0, 0.5)
+
+
+#: The fields stored since crf04/statsplus#564, API key first.
+FIELDS = (
+    "TOUCHES",
+    "PASSES_MADE",
+    "PASSES_RECEIVED",
+    "SECONDARY_AST",
+    "FT_AST",
+    "AST_PTS_CREATED",
+    "CONTESTED_FGM",
+    "CONTESTED_FGA",
+    "UNCONTESTED_FGM",
+    "UNCONTESTED_FGA",
+    "RIM_DFGM",
+    "RIM_DFGA",
+    "DIST_MILES",
+    "AVG_SPEED",
+)
+
+
+@pytest.fixture
+def fields_world(dependencies, tmp_path):
+    """Three games: two with every field (Barnes's and Walter's recorded values), one collected before them."""
+
+    rows = seasons._season_logs(NEW, okc_games=0)[:3]
+    built = _serve_custom(dependencies, tmp_path, rows, [], seasons.bt.LEBRON, "LeBron James")
+    tracking = PlayerTrackingRepository(built.engine)
+    for game_id, day, values in (
+        ("0022600000", date(2026, 10, 22), (72, 68, 69, 3, 3, 31, 4, 6, 4, 5, 1, 4, 2.26, 4.25)),
+        ("0022600001", date(2026, 10, 23), (22, 17, 18, 0, 0, 3, 1, 2, 2, 3, 4, 5, 1.8, 4.5)),
+        ("0022600002", date(2026, 10, 24), (None,) * len(FIELDS)),
+    ):
+        tracking.replace_game(
+            NEW,
+            game_id,
+            day,
+            [{"player_id": seasons.bt.LEBRON, **dict(zip((f.lower() for f in FIELDS), values, strict=True))}],
+            FETCHED,
+        )
+    yield
+    built.engine.dispose()
+
+
+def test_every_row_serves_the_new_fields_with_null_for_a_game_collected_before_them(fields_world, client):
+    assert _rows(client.get(URL), *FIELDS) == [
+        ("2026-10-24", *(None,) * 14),
+        ("2026-10-23", 22, 17, 18, 0, 0, 3, 1, 2, 2, 3, 4, 5, 1.8, 4.5),
+        ("2026-10-22", 72, 68, 69, 3, 3, 31, 4, 6, 4, 5, 1, 4, 2.26, 4.25),
+    ]
+    row = client.get(URL).get_json()["game_logs"][-1]
+    assert isinstance(row["TOUCHES"], int) and isinstance(row["DIST_MILES"], float)
+
+
+def test_both_averages_are_the_mean_over_games_with_a_value(fields_world, client):
+    body = client.get(URL).get_json()
+
+    for block in (body["averages"][0], body["season_averages"][0]):
+        assert [block[key] for key in FIELDS] == [
+            47.0, 42.5, 43.5, 1.5, 1.5, 17.0, 2.5, 4.0, 3.0, 4.0, 2.5, 4.5, 2.03, 4.38
+        ]  # fmt: skip
+
+
+def test_the_new_fields_filter_games_and_null_fails_any_range(fields_world, client):
+    assert _rows(client.get(URL + "&self_filters[TOUCHES]=0,50"), "TOUCHES") == [("2026-10-23", 22)]
+    assert _rows(client.get(URL + "&self_filters[DIST_MILES]=2,3"), "DIST_MILES") == [("2026-10-22", 2.26)]
+    assert _rows(client.get(URL + "&self_filters[RIM_DFGA]=0,10"), "RIM_DFGA") == [
+        ("2026-10-23", 5),
+        ("2026-10-22", 4),
+    ]
+
+
+def test_averages_of_the_new_fields_are_null_when_no_game_has_them(dependencies, tmp_path, client):
+    built = _serve_custom(
+        dependencies, tmp_path, seasons._season_logs(NEW, okc_games=0), [], seasons.bt.LEBRON, "LeBron James"
+    )
+    try:
+        body = client.get(URL).get_json()
+    finally:
+        built.engine.dispose()
+
+    for key in FIELDS:
+        assert body["averages"][0][key] is None and body["season_averages"][0][key] is None

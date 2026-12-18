@@ -1,6 +1,6 @@
-"""Collect rebound chances and potential assists: the nightly step and the backfill.
+"""Collect NBA.com player tracking: the nightly step, the backfill and the refill.
 
-Stores NBA.com player-tracking values (``player_game_tracking``, migration 078)
+Stores NBA.com player-tracking values (``player_game_tracking``, migrations 078 and 092)
 for every completed regular-season game of each ``--season`` that has none yet
 (crf04/statsplus-backend#604).  Rebound chances come from
 ``boxscoreplayertrackv3`` (one call per game), potential assists from the
@@ -18,6 +18,13 @@ Nightly cron (``railway.tracking.json``)::
 Backfill a season by hand, bounded and paced, repeating until ``remaining`` is 0::
 
     python scripts/tracking_refresh.py --season 2025-26 \
+        --database-url "$DATABASE_URL" --max-games 400 --throttle 0.6
+
+Refill games stored before migration 092 (crf04/statsplus#564), which hold none
+of its values, bounded and paced, repeating until ``remaining`` is 0; a game
+the feeds fill is no longer a candidate, so a rerun does nothing more::
+
+    python scripts/tracking_refresh.py --season 2025-26 --refill \
         --database-url "$DATABASE_URL" --max-games 400 --throttle 0.6
 
 Exits 1 when any game failed to fetch, so the scheduler records the failure;
@@ -55,9 +62,16 @@ def main(argv=None) -> int:
         dest="game_ids",
         help="re-read this completed regular-season game id (repeatable; needs one --season)",
     )
+    parser.add_argument(
+        "--refill",
+        action="store_true",
+        help="re-read stored games that hold none of the values migration 092 added",
+    )
     args = parser.parse_args(argv)
     if args.game_ids and len(args.seasons) != 1:
         parser.error("--game-id needs exactly one --season")
+    if args.game_ids and args.refill:
+        parser.error("--refill and --game-id are exclusive")
 
     from app.config.settings import RuntimeSettings
     from app.dependencies import build_dependencies
@@ -79,6 +93,7 @@ def main(argv=None) -> int:
                 max_games=args.max_games,
                 throttle_seconds=args.throttle,
                 game_ids=args.game_ids,
+                refill=args.refill,
             )
             print(json.dumps(result, sort_keys=True), flush=True)
             failed = failed or bool(result["failed"])

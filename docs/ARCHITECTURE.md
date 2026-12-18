@@ -6024,7 +6024,10 @@ totals are computed from the stored spread and total on read.
 
 `player_game_tracking` (migration 078, `app/models/player_tracking.py`) holds
 NBA.com rebound chances (total, offensive, defensive) and potential assists per
-(game, player), all nullable, with the season, game date and fetch time. It is a
+(game, player), plus, since migration 092 (crf04/statsplus#564), the other
+values the same two calls return (touches, passes, secondary and free-throw
+assists, assist points created, contested, uncontested and rim-defended shots,
+distance and speed), all nullable, with the season, game date and fetch time. It is a
 plain table outside the publication pipeline: tracking arrives separately from
 the box score and can lag it by hours, so it never holds up or alters ledger
 checksums or publications. `StoredGameLogsSource` joins it onto game-log rows by
@@ -6044,7 +6047,8 @@ later run retries it. Each unsuccessful attempt is remembered in `player_trackin
 `potential_ast = NULL`. `PlayerTrackingRepository.replace_game` rewrites one game
 in a single transaction and writes nothing when the values are unchanged, so
 reruns leave identical rows. `scripts/tracking_refresh.py` is the nightly step
-(`railway.tracking.json`, 10:30 and 14:30 UTC) and the season backfill.
+(`railway.tracking.json`, 10:30 and 14:30 UTC) and the season backfill;
+`--refill` re-reads stored games that hold none of migration 092's values.
 
 ### Season player stats (crf04/statsplus#277)
 

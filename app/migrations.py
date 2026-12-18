@@ -2716,6 +2716,48 @@ def _add_lineup_segment_makes(connection: Connection) -> None:
             connection.execute(text(f"ALTER TABLE lineup_segment_players ADD COLUMN {name} SMALLINT"))
 
 
+#: Migration 092's columns on ``player_game_tracking`` and their SQL types.
+PLAYER_TRACKING_FIELD_COLUMNS = {
+    **{
+        name: "INTEGER"
+        for name in (
+            "touches",
+            "passes_made",
+            "passes_received",
+            "secondary_ast",
+            "ft_ast",
+            "ast_pts_created",
+            "contested_fgm",
+            "contested_fga",
+            "uncontested_fgm",
+            "uncontested_fga",
+            "rim_dfgm",
+            "rim_dfga",
+        )
+    },
+    "dist_miles": "FLOAT",
+    "avg_speed": "FLOAT",
+}
+
+
+def _add_player_tracking_fields(connection: Connection) -> None:
+    """Add the tracking feeds' other values to ``player_game_tracking`` (crf04/statsplus#564).
+
+    Nullable with no default: NULL means "not collected", so games stored
+    before this migration hold NULL until ``scripts/tracking_refresh.py
+    --refill`` re-reads them, and PostgreSQL changes only its catalog.
+    Rerun-safe: a database created from the current model already has them.
+    """
+
+    inspector = inspect(connection)
+    if not inspector.has_table("player_game_tracking"):
+        return
+    present = {column["name"] for column in inspector.get_columns("player_game_tracking")}
+    for name, sql_type in PLAYER_TRACKING_FIELD_COLUMNS.items():
+        if name not in present:
+            connection.execute(text(f"ALTER TABLE player_game_tracking ADD COLUMN {name} {sql_type}"))
+
+
 def _create_game_context_tables(connection: Connection) -> None:
     """Create the stored per-game team context tables (crf04/statsplus#466).
 
@@ -3647,6 +3689,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     Migration(89, "089_lineup_segment_makes", _add_lineup_segment_makes),
     Migration(90, "090_minutes_slates", _create_minutes_slate_table),
     Migration(91, "091_watchlist", _create_watchlist_tables),
+    Migration(92, "092_player_tracking_fields", _add_player_tracking_fields),
 )
 
 

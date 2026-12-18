@@ -111,6 +111,20 @@ SUPPORTED_SELF_FILTER_STATS: tuple[str, ...] = (
     "POTENTIAL_AST",
     "REB_CONV_PCT",
     "AST_CONV_PCT",
+    "TOUCHES",
+    "PASSES_MADE",
+    "PASSES_RECEIVED",
+    "SECONDARY_AST",
+    "FT_AST",
+    "AST_PTS_CREATED",
+    "CONTESTED_FGM",
+    "CONTESTED_FGA",
+    "UNCONTESTED_FGM",
+    "UNCONTESTED_FGA",
+    "RIM_DFGM",
+    "RIM_DFGA",
+    "DIST_MILES",
+    "AVG_SPEED",
 )
 
 
