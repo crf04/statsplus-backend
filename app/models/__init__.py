@@ -168,6 +168,7 @@ from .team_matchup import (  # noqa: E402
 from .usage_event import UsageEvent  # noqa: E402
 from .user import User  # noqa: E402
 from .user_attribution import UserAttribution  # noqa: E402
+from .watchlist import ChangesCheck, ChangesWindow, WatchedPlayer  # noqa: E402
 
 __all__ = [
     "AccountCohort",
@@ -187,6 +188,8 @@ __all__ = [
     "CanonicalGameLedgerPlayerFact",
     "CanonicalGameLedgerTeamFact",
     "CatalogPublication",
+    "ChangesCheck",
+    "ChangesWindow",
     "ClosingProjectionMembership",
     "ClosingProjectionSet",
     "CollectionAlert",
@@ -268,6 +271,7 @@ __all__ = [
     "User",
     "UserAttribution",
     "ValidationSummary",
+    "WatchedPlayer",
     "create_all_tables",
     "get_session",
 ]

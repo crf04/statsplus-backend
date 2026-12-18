@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.engine import Connection, Engine
 
 from app.domain.utc import assume_utc
@@ -244,6 +244,11 @@ def _store_quotes(
     every latest row, and removal of the latest rows of ``books`` (every book
     when ``None``) the poll no longer carries."""
 
+    if connection.dialect.name == "postgresql":
+        # One writer at a time, until commit: history rows then commit in
+        # ``quote_id`` order, so a reader's newest row bounds exactly what was
+        # stored (crf04/statsplus#558).
+        connection.execute(text("SELECT pg_advisory_xact_lock(hashtext('sportsbook_prop_quotes'))"))
     latest = SportsbookPropLatest.__table__
     history = SportsbookPropQuote.__table__
     existing = {

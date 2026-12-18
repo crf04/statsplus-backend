@@ -219,6 +219,7 @@ def _register_blueprints(app: Flask) -> None:
     from app.routes.team_routes import team_bp
     from app.routes.usage_routes import usage_bp
     from app.routes.user_routes import user_bp
+    from app.routes.watchlist_routes import watchlist_bp
 
     app.register_blueprint(player_bp, url_prefix="/api/players")
     app.register_blueprint(game_bp, url_prefix="/api/games")
@@ -240,6 +241,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(report_bp, url_prefix="/api/reports")
     app.register_blueprint(research_bp, url_prefix="/api/research")
     app.register_blueprint(minutes_bp, url_prefix="/api/minutes")
+    app.register_blueprint(watchlist_bp, url_prefix="/api/user")
 
 
 def _register_rate_limiting(app: Flask) -> None:

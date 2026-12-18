@@ -86,6 +86,7 @@ READERS = {
     "app/services/closing_lines.py",
     "app/services/closing_line_backfill.py",
     "app/services/line_moves.py",
+    "app/services/watchlist.py",
     "scripts/backfill_closing_lines.py",
 }
 

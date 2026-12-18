@@ -1,6 +1,6 @@
 """Temporary-database tests for durable injury evidence snapshots."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import create_engine, event, func, select
 
@@ -210,7 +210,8 @@ def test_source_retention_prunes_only_old_unreferenced_evidence(tmp_path):
             raw_payload=[{"version": version}],
             source_entries=[],
             normalized_entries=[],
-            retrieved_at=NOW,
+            # The last report comes 121 hours on, so every earlier one is out of the history window.
+            retrieved_at=NOW + timedelta(hours=121) if version == 14 else NOW,
             unresolved_team_entry_count=0,
         )
 
@@ -224,6 +225,34 @@ def test_source_retention_prunes_only_old_unreferenced_evidence(tmp_path):
     assert len(source_ids) == 14
     assert repository.get_evidence(retained_scope).raw_payload == [{"version": "retained"}]
     assert repository.get_evidence(rotating_scope).raw_payload == [{"version": 14}]
+
+
+def test_source_retention_keeps_every_report_seen_in_the_last_120_hours(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'history.sqlite3'}")
+    run_migrations(engine)
+    repository = InjurySnapshotRepository(engine)
+    scope = InjurySnapshotScope("2025-26", "rotating")
+
+    for version in range(20):
+        repository.publish(
+            scope,
+            source="nba_official",
+            raw_payload=[{"version": version}],
+            source_entries=[{"version": version}],
+            normalized_entries=[],
+            retrieved_at=NOW + timedelta(hours=6 * version),
+            unresolved_team_entry_count=0,
+        )
+
+    # The newest is seen at NOW + 114h: all 20 fall inside 120 hours.
+    kept = repository.sources_seen_since("nba_official", NOW)
+    assert [entries for _id, entries in kept] == [({"version": version},) for version in range(20)]
+    assert [
+        entries for _id, entries in repository.sources_seen_since("nba_official", NOW + timedelta(hours=108))
+    ] == [
+        ({"version": 18},),
+        ({"version": 19},),
+    ]
 
 
 def test_stored_scopes_names_only_the_games_that_hold_a_snapshot(tmp_path):

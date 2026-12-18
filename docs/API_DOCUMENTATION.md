@@ -6576,6 +6576,55 @@ and `null` when that weight is 0. With nothing stored the answer is
 document as pushed. `404 not_found` when the date has no document; `400
 invalid_input` for a malformed date.
 
+### Watchlist and changes
+
+"What changed since I last checked" (crf04/statsplus#558). The contract, with
+every field, status and example, is `docs/contracts/watchlist-changes.md` in
+crf04/statsplus. Migration 091 adds `user_watchlist` (one row per watched
+player: `firebase_uid`, `player_id`, the catalog `name` when added,
+`added_at`), `user_change_checks` (one row per user: `checked_at`, the
+newest `nba_official` injury source stored at that call, and the pulled line
+cells it saw) and `user_change_windows` (one row per changes answer, kept 48
+hours: its `check` token and the window it compared). All four routes are signed in (waitlisted accounts get `403
+waitlisted`) and use the shared per-user rate limit. Nothing is metered or
+gated by tier.
+
+- `GET /api/user/watchlist` lists the watchlist, oldest addition first:
+  `{"players": [{"player_id", "name", "team", "added_at"}], "limit": 100}`.
+- `POST /api/user/watchlist` and `POST /api/user/watchlist/remove` take
+  `{"players": [...]}`, 1-100 player ids or full names resolved in today's
+  season Athlete Catalog as `GET /api/injuries?player=` resolves one, and
+  answer one `results` entry per reference (`added`, `already_watched`,
+  `limit_reached`, `removed`, `not_watched`, `ambiguous` with `candidates`,
+  `not_found`) plus the watchlist after the call. Both are idempotent; an
+  unresolved reference never fails the call. A malformed `players` is `400
+  invalid_input` with `details.parameters: ["players"]`.
+- `POST /api/user/changes` takes an optional `{"date", "since"}`, or
+  `{"from_check"}`. `since`
+  defaults to the previous call's `checked_at`, else 24 hours back, and is
+  clamped to 48 hours back; a future or malformed `since`, or a malformed
+  `date`, is `400 invalid_input`. Every call records itself as the user's
+  last check. Injury items compare the report in force at `since` (with the
+  stored check: the report stored at that call) with the newest stored report
+  for the date's games; line items compare each watched player's sportsbook
+  cells at `since` with what the book posts now (line changes only; a pull
+  already seen by the previous check is not repeated). With an empty
+  watchlist, `injuries` lists every status change on the date's report.
+  `"changed": false` with empty lists is the nothing-changed answer. Line
+  history is read up to `checked_at`. Each answer carries `check`, a token
+  for the window it compared (start: `since`, the baseline report, the pulls
+  already seen; end: the newest report, `checked_at`, the pulls then, the
+  watchlist), and `recorded: true`. `from_check` with one of the caller's
+  own tokens from the last 48 hours returns that answer again, exactly, with
+  `recorded: false`, and records nothing; an unknown, another user's or an
+  expired token, or one sent with `since` or another `date`, is `400
+  invalid_input` naming `from_check`.
+
+Unreferenced `injury_source_snapshots` rows are now kept for 120 hours after
+they were last seen (besides the newest 12), so the changes read always finds
+the report in force 48 hours back, and a re-read 48 hours later still finds
+that answer's baseline.
+
 ### Targets
 
 A Target is an account-private record pairing one opponent with the Qualifiers
